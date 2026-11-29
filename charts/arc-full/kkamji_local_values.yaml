@@ -1,3 +1,5 @@
+controller:
+  nameOverride: gha-rs
 githubAuth:
   enabled: true
   existingSourceReuseApproved: true
