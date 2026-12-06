@@ -1,6 +1,6 @@
 ---
 title: Staged Keycloak consumer SSO
-updated: 2026-11-29
+updated: 2026-12-06
 type: architecture
 status: current
 ---
@@ -32,7 +32,7 @@ No cluster, cloud, browser, user database or real Secret was accessed for this c
 
 Pins are unchanged: Argo CD chart 10.10.5 / app v3.5.5,
 kube-prometheus-stack 92.3.0 / Grafana 13.2.3-distroless pin,
-Cilium 1.19.3, Hindsight 1.1.0 and Envoy Gateway 1.8.1.
+Cilium 1.19.3, Hindsight 1.3.1 (raised from 1.1.0 on 2026-12-06, see below) and Envoy Gateway 1.8.1.
 Do not upgrade or reformat vendor archives to enable this candidate.
 
 All wrapper defaults remain `legacy`. The immutable current-main baseline is
@@ -67,6 +67,11 @@ The Hindsight model value (`runtime.model` in the local values,
 [runbook](../03_hindsight.md#llm-model-gpt-62-sol-2026-11-22)) changes the value of
 one existing environment variable of that container, so the same entry is
 re-baselined once more; the object count and every other chart are unchanged.
+The Hindsight 1.3.1 upgrade (2026-12-06, [runbook](../03_hindsight.md)) changes the
+API and Control Plane image digests, the vendored upstream chart archive, the
+subchart labels and the model Job name. The Hindsight object count, routes, UI
+login and every Keycloak object are unchanged; the same oracle entry is
+re-baselined again.
 Adding `wsl_agy` and `mac_agy` to the `hindsight-gateway-client-keys`
 ExternalSecret updates only that one ExternalSecret object in the Hindsight
 render, so the same entry is re-baselined again; the object count, UI login,
