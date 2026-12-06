@@ -16,7 +16,7 @@
     },
     "hindsight": {
       "count": 30,
-      "objectsSha256": "7779c173dd5af3781f6ce47af372fbd47953866db3dc35bfd749b941061d6a88",
+      "objectsSha256": "374cbaffa8f40c9a0f98f2d207be64f3019122f1dd73cc4a447b8f15236bb65c",
       "rebaselined": "2026-11-23: homelab resource right-sizing (API CPU req 1->150m & mem limit 6Gi->4Gi keeping 2Gi mem req; control-plane 100m/256Mi->10m/96Mi & 1/1Gi->500m/256Mi); zero auth/route/env/image changes"
     },
     "kube-prometheus-stack": {

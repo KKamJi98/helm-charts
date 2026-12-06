@@ -1,7 +1,7 @@
 name: hindsight
 
 runtime:
-  image: ghcr.io/kkamji98/hindsight-security:1.1.0-20261029@sha256:99f91e62f5e870d91a2e03bb3fce695541dff694dac6dcdb692319f462060074
+  image: ghcr.io/vectorize-io/hindsight:1.3.1@sha256:b664c5365079f9c782f89d1bbe765709534c973bf02bd60c8f1fdcca9625aba3
   model: ""
   reasoningEffort: ""
   # Retain extraction only (low|medium|high|xhigh). "" inherits reasoningEffort.
@@ -99,7 +99,7 @@ server:
     replicaCount: 1
     image:
       repository: ghcr.io/vectorize-io/hindsight-control-plane
-      tag: "1.1.0@sha256:373f86848649a8dadc9b2d9ecf1d18b4c446162ca7b556fc4152e92ef433e983"
+      tag: "1.3.1@sha256:f3ebcf07073f7e18345907b8ee0776066f05ae46b40f01af3568fe0db217532c"
     service:
       type: ClusterIP
       port: 3000
@@ -119,7 +119,7 @@ server:
         memory: 1Gi
     extraInitContainers:
       - name: require-private-access
-        image: ghcr.io/vectorize-io/hindsight-control-plane:1.1.0@sha256:373f86848649a8dadc9b2d9ecf1d18b4c446162ca7b556fc4152e92ef433e983
+        image: ghcr.io/vectorize-io/hindsight-control-plane:1.3.1@sha256:f3ebcf07073f7e18345907b8ee0776066f05ae46b40f01af3568fe0db217532c
         command:
           - node
           - -e

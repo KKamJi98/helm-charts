@@ -63,9 +63,9 @@ GPT Dots(모카)와 Grok Bot이 `personal_shared`를 읽기(`recall`)와 쓰기(
 
 | 구성 | 고정값과 이유 |
 |---|---|
-| API/worker/DB | 배포한 AIO 보안 파생 이미지 `ghcr.io/kkamji98/hindsight-security:1.1.0-20261029@sha256:99f91e62f5e870d91a2e03bb3fce695541dff694dac6dcdb692319f462060074`, embedded pg0. [빌드 및 서명 절차](../images/hindsight-security/README.md)를 따릅니다. |
-| UI | upstream Hindsight chart `1.1.0`, alias `server`의 Control Plane(CP). [values](../charts/hindsight/values.yaml)의 별도 공식 digest를 사용합니다. |
-| vendor | [hindsight-1.1.0.tgz](../charts/hindsight/charts/hindsight-1.1.0.tgz), SHA256 `5199851d7c998c14517d43d70d15f5c87756388acc8128621fd3504c77c275bd`. Chart.lock의 dependency digest와 archive checksum은 서로 다른 값입니다. |
+| API/worker/DB | 공식 AIO 이미지 `ghcr.io/vectorize-io/hindsight:1.3.1@sha256:b664c5365079f9c782f89d1bbe765709534c973bf02bd60c8f1fdcca9625aba3`(index digest), embedded pg0. 1.3.1은 authlib 1.9.1, dnspython 2.9.2, joserfc 1.7.7을 이미 포함하므로 1.1.0용 [보안 파생 이미지](../images/hindsight-security/README.md)는 더 쓰지 않습니다(2026-12-06). 파생 이미지 recipe는 1.1.0 rollback 근거로 남깁니다. |
+| UI | upstream Hindsight chart `1.3.1`, alias `server`의 Control Plane(CP). [values](../charts/hindsight/values.yaml)의 별도 공식 digest를 사용합니다. |
+| vendor | [hindsight-1.3.1.tgz](../charts/hindsight/charts/hindsight-1.3.1.tgz), SHA256 `e353c1afbba293085a1933d8b4f8b3c94493309f0cef1318ded13971be9b8bdc`. Chart.lock의 dependency digest와 archive checksum은 서로 다른 값입니다. |
 | writer | API StatefulSet 1 replica, OrderedReady. upstream API Deployment/독립 worker/PostgreSQL은 비활성입니다. surge, 강제 Pod 삭제나 병렬 OAuth writer를 허용하지 않습니다. |
 | PVC | `hindsight-data` 8Gi(DB), `hindsight-chatgpt` 1Gi(auth), `hindsight-models` 2Gi(model). `local-path`, 선택 노드 `k8s-w2`입니다. |
 | 리소스 (2026-11-23 최적화) | 7일 Prometheus 실측(API P95 75.4m/2001Mi, Max 153.6m/2063Mi; CP Max 1.1m/75.1Mi) 기준으로 `kkamji_local_values.yaml`에서 API를 `150m/2Gi` req, `2/4Gi` lim으로, Control Plane을 `10m/96Mi` req, `500m/256Mi` lim으로 조정했습니다([최적화 기준](07_homelab-resource-optimization.md)). embedded pg0와 E5 모델을 위해 API 2Gi 메모리 request는 유지합니다. |

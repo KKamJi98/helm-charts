@@ -6,7 +6,7 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 
 {{- define "kkamji-hindsight.approvedImage" -}}
 {{- $image := required "runtime.image must be an approved digest-pinned image" .Values.runtime.image -}}
-{{- $approved := list "ghcr.io/vectorize-io/hindsight:1.1.0@sha256:50311d02b4d5d2b7c5242bd336edf8735df8374eaad496a92f49c83b37d2aa06" "ghcr.io/kkamji98/hindsight-security:1.1.0-20261029@sha256:99f91e62f5e870d91a2e03bb3fce695541dff694dac6dcdb692319f462060074" -}}
+{{- $approved := list "ghcr.io/vectorize-io/hindsight:1.3.1@sha256:b664c5365079f9c782f89d1bbe765709534c973bf02bd60c8f1fdcca9625aba3" -}}
 {{- if not (has $image $approved) -}}
 {{- fail "runtime.image must match an explicitly reviewed image digest" -}}
 {{- end -}}
