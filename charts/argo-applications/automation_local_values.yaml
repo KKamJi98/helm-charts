@@ -208,6 +208,20 @@ applications:
         valueFiles:
           - kkamji_local_values.yaml
 
+  dependency-track:
+    enabled: false
+    name: dependency-track
+    project: management
+    destination:
+      namespace: security
+    source:
+      repoURL: https://github.com/KKamJi98/helm-charts.git
+      targetRevision: main
+      path: charts/dependency-track
+      helm:
+        valueFiles:
+          - kkamji_local_values.yaml
+
   trivy-operator:
     enabled: false
     name: trivy-operator

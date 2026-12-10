@@ -1,0 +1,10 @@
+apiVersion: v2
+name: dependency-track-homelab
+description: Homelab wrapper chart for OWASP Dependency-Track v5 with dedicated CNPG PostgreSQL and External Secrets
+type: application
+version: 0.1.0
+appVersion: "5.2.3"
+dependencies:
+  - name: dependency-track
+    version: "2.11.0"
+    repository: "https://dependencytrack.github.io/helm-charts"

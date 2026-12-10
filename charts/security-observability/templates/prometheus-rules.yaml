@@ -41,7 +41,29 @@ spec:
             category: sbom
           annotations:
             summary: "Trivy Operator metrics target is down"
-            description: "Prometheus cannot scrape Trivy Operator ({{ printf `{{ $labels.instance }}` }}) for 10 minutes; SBOM and CVE posture may be stale."
+            description: "Prometheus cannot scrape Trivy Operator ({{ printf `{{ $labels.instance }}` }}) for 10 minutes; runtime CVE and config audit posture may be stale."
+            dashboard_url: "https://grafana.kkamji.net/d/homelab-security-sbom"
+
+        - alert: DependencyTrackScrapeDown
+          expr: up{job=~".*dependency-track.*"} == 0
+          for: 10m
+          labels:
+            severity: warning
+            category: sbom
+          annotations:
+            summary: "Dependency-Track v5 metrics target is down"
+            description: "Prometheus cannot scrape Dependency-Track API server ({{ printf `{{ $labels.instance }}` }}) for 10 minutes; central SBOM ledger health is degraded."
+            dashboard_url: "https://grafana.kkamji.net/d/homelab-security-sbom"
+
+        - alert: DependencyTrackWorkflowFailures
+          expr: sum(increase(dt_dex_engine_runs_completed_total{status="WORKFLOW_RUN_STATUS_FAILED"}[15m])) > 0
+          for: 5m
+          labels:
+            severity: warning
+            category: sbom
+          annotations:
+            summary: "Dependency-Track v5 workflow failures detected"
+            description: "Dependency-Track reported {{ printf `{{ $value | printf \"%.0f\" }}` }} failed workflow run(s) in the last 15m; check BOM analysis or vulnerability mirror status."
             dashboard_url: "https://grafana.kkamji.net/d/homelab-security-sbom"
 
     - name: homelab.security.traffic

@@ -21,7 +21,7 @@ prometheusRules:
 grafanaDashboards:
   enabled: true
 
-# Keep gated off until kkamji-platform /security backend is deployed and SSM key verified.
+# Keep gated off until kkamji-platform /security v2 backend and Rust publisher digest are ready.
 posturePublisher:
   enabled: false
   schedule: "*/5 * * * *"
@@ -29,7 +29,11 @@ posturePublisher:
   platformApiUrl: https://platform.kkamji.net/api/ingest/security-posture
   prometheusUrl: http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090
   alertmanagerUrl: http://kube-prometheus-stack-alertmanager.monitoring.svc.cluster.local:9093
-  image: python:3.12-alpine
+  httpTimeoutSecs: 15
+  image:
+    repository: ghcr.io/kkamji98/security-posture-publisher
+    digest: ""
+    pullPolicy: IfNotPresent
   externalSecret:
     enabled: true
     secretStoreName: parameter-store
@@ -37,3 +41,15 @@ posturePublisher:
     ssmKey: /kkamji/personal/kkamji-platform/app/ingest-token
     targetSecretName: security-posture-ingest-token
     targetSecretKey: PLATFORM_INGEST_TOKEN
+  dependencyTrack:
+    enabled: false
+    url: https://sbom.kkamji.net
+    externalSecret:
+      enabled: true
+      secretStoreName: parameter-store
+      secretStoreKind: ClusterSecretStore
+      ssmKey: /kkamji/security/dependency-track/posture-api-key
+      ssmProperty: api_key
+      targetSecretName: security-posture-dt-api-key
+      targetSecretKey: DEPENDENCY_TRACK_API_KEY
+  tolerations: []

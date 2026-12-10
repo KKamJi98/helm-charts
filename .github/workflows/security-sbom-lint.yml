@@ -1,0 +1,62 @@
+name: Security and SBOM charts
+
+on:
+  pull_request:
+    paths:
+      - "charts/dependency-track/**"
+      - "charts/trivy-operator/**"
+      - "charts/tetragon/**"
+      - "charts/security-observability/**"
+      - "charts/loki/kkamji_local_values.yaml"
+      - "charts/argo-applications/automation_local_values.yaml"
+      - "charts/argo-applications/security_local_values.yaml"
+      - "images/security-posture-publisher/**"
+      - "tests/test_security_sbom_charts.py"
+      - ".github/workflows/security-sbom-lint.yml"
+  push:
+    branches: [main]
+    paths:
+      - "charts/dependency-track/**"
+      - "charts/trivy-operator/**"
+      - "charts/tetragon/**"
+      - "charts/security-observability/**"
+      - "charts/loki/kkamji_local_values.yaml"
+      - "charts/argo-applications/automation_local_values.yaml"
+      - "charts/argo-applications/security_local_values.yaml"
+      - "images/security-posture-publisher/**"
+      - "tests/test_security_sbom_charts.py"
+      - ".github/workflows/security-sbom-lint.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@v4
+        with:
+          version: v4.2.1
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.5"
+          python-version: "3.12"
+      - name: Offline security and SBOM Helm chart contract tests
+        run: >-
+          uv run --no-project --python 3.12 --with pyyaml python -m unittest discover
+          -s tests -p test_security_sbom_charts.py -v
+      - uses: dtolnay/rust-toolchain@1.99.0
+        with:
+          components: rustfmt, clippy
+      - name: Rust posture publisher checks
+        working-directory: images/security-posture-publisher
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo test --locked
+          cargo run --locked -- --self-test

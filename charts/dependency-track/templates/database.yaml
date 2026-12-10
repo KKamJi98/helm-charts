@@ -1,0 +1,71 @@
+{{- if .Values.database.enabled }}
+{{- $affinity := deepCopy (.Values.database.affinity | default dict) }}
+{{- if empty $affinity.tolerations }}
+{{- $_ := unset $affinity "tolerations" }}
+{{- end }}
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ .Values.database.name }}
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+  labels:
+    {{- include "dependency-track-homelab.labels" . | nindent 4 }}
+    app.kubernetes.io/name: {{ .Values.database.name }}
+    app.kubernetes.io/component: database
+spec:
+  instances: {{ .Values.database.instances }}
+  imageName: {{ .Values.database.imageName | quote }}
+  enableSuperuserAccess: {{ .Values.database.enableSuperuserAccess }}
+  bootstrap:
+    initdb:
+      database: {{ .Values.database.bootstrap.database | quote }}
+      owner: {{ .Values.database.bootstrap.owner | quote }}
+      secret:
+        name: {{ .Values.database.bootstrap.secretName | quote }}
+      {{- with .Values.database.bootstrap.postInitApplicationSQL }}
+      postInitApplicationSQL:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  storage:
+    size: {{ .Values.database.storage.size | quote }}
+    storageClass: {{ .Values.database.storage.storageClass | quote }}
+  {{- with .Values.database.postgresql }}
+  postgresql:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with .Values.database.resources }}
+  resources:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- if not (empty $affinity) }}
+  affinity:
+    {{- toYaml $affinity | nindent 4 }}
+  {{- end }}
+  monitoring:
+    enablePodMonitor: false
+{{- if .Values.database.monitoring.enabled }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ .Values.database.name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "dependency-track-homelab.labels" . | nindent 4 }}
+    app.kubernetes.io/name: {{ .Values.database.name }}
+    app.kubernetes.io/component: database
+    release: {{ .Values.database.monitoring.releaseLabel | quote }}
+spec:
+  selector:
+    matchLabels:
+      cnpg.io/cluster: {{ .Values.database.name | quote }}
+      cnpg.io/podRole: instance
+  podMetricsEndpoints:
+    - port: metrics
+      path: /metrics
+      interval: 60s
+{{- end }}
+{{- end }}

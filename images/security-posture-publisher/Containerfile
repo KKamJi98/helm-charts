@@ -1,0 +1,23 @@
+# Version-pinned official vendor images. Resolve immutable image digests in release CI.
+FROM rust:1.99.0-alpine3.22 AS build
+WORKDIR /workspace
+RUN apk add --no-cache build-base cmake linux-headers perl
+
+COPY Cargo.toml Cargo.lock ./
+RUN mkdir -p src \
+    && : > src/lib.rs \
+    && printf 'fn main() {}\n' > src/main.rs \
+    && cargo build --release --locked \
+    && rm -rf src target/release/.fingerprint/security-posture-publisher* \
+       target/release/deps/libsecurity_posture_publisher* \
+       target/release/deps/security_posture_publisher* \
+       target/release/security-posture-publisher target/release/security-posture-publisher.d
+
+COPY src src
+RUN cargo build --release --locked --bin security-posture-publisher
+
+FROM alpine:3.24
+RUN apk add --no-cache ca-certificates
+COPY --from=build /workspace/target/release/security-posture-publisher /usr/local/bin/security-posture-publisher
+USER 65534:65534
+ENTRYPOINT ["/usr/local/bin/security-posture-publisher"]

@@ -18,14 +18,20 @@ grafanaDashboards:
   enabled: true
 
 posturePublisher:
-  # Gated off by default until Ethan approves kkamji-platform /security ingest rollout.
+  # Gated off by default until Ethan approves kkamji-platform /security ingest rollout
+  # and publishes an immutable GHCR digest for the Rust security-posture-publisher image.
   enabled: false
   schedule: "*/5 * * * *"
   clusterId: kkamji-lab
   platformApiUrl: https://platform.kkamji.net/api/ingest/security-posture
   prometheusUrl: http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090
   alertmanagerUrl: http://kube-prometheus-stack-alertmanager.monitoring.svc.cluster.local:9093
-  image: python:3.12-alpine
+  httpTimeoutSecs: 15
+  image:
+    repository: ghcr.io/kkamji98/security-posture-publisher
+    digest: ""
+    pullSecretName: ""
+    pullPolicy: IfNotPresent
   # ExternalSecret reference for PLATFORM_INGEST_TOKEN (never store raw tokens in Git).
   externalSecret:
     enabled: true
@@ -34,3 +40,34 @@ posturePublisher:
     ssmKey: /kkamji/personal/kkamji-platform/app/ingest-token
     targetSecretName: security-posture-ingest-token
     targetSecretKey: PLATFORM_INGEST_TOKEN
+  # Optional Dependency-Track v5 portfolio metrics enrichment (emits schemaVersion=2).
+  dependencyTrack:
+    enabled: false
+    url: https://sbom.kkamji.net
+    externalSecret:
+      enabled: true
+      secretStoreName: parameter-store
+      secretStoreKind: ClusterSecretStore
+      ssmKey: /kkamji/security/dependency-track/posture-api-key
+      ssmProperty: api_key
+      targetSecretName: security-posture-dt-api-key
+      targetSecretKey: DEPENDENCY_TRACK_API_KEY
+  tolerations: []
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: In
+                values:
+                  - k8s-w1
+                  - k8s-w2
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 50
+          preference:
+            matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: In
+                values:
+                  - k8s-w1

@@ -1,13 +1,31 @@
 """Offline validation tests for homelab security & SBOM Helm charts."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
 import subprocess
 import unittest
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[1]
 HELM = os.environ.get("HELM_BIN", "helm")
+EXPECTED_DT_CHART_SHA256 = (
+    "a60fdb77d4d47f5f7507afc7034dc4be74dec96b904887d7acabbf5999ba4175"
+)
+EXPECTED_DT_APISERVER_IMAGE = (
+    "ghcr.io/dependencytrack/apiserver"
+    "@sha256:d676e488cd25b4d4fc20c0354521ae0a647778da2c8bb81482b8959c32474535"
+)
+EXPECTED_DT_FRONTEND_IMAGE = (
+    "ghcr.io/dependencytrack/frontend"
+    "@sha256:14520c3742eecb1cb20d76824468264db56c40ead217445ac57a558c68b2d2a3"
+)
+EXPECTED_CNPG_IMAGE = (
+    "ghcr.io/cloudnative-pg/postgresql:18.4-system-trixie"
+    "@sha256:42708a75345b7a48fdd9257b071830783a97fd228529196b6313187a7198e185"
+)
 
 
 def run_helm(args):
@@ -19,8 +37,248 @@ def run_helm(args):
     return result.stdout
 
 
+def run_helm_expect_failure(args):
+    result = subprocess.run([HELM, *args], capture_output=True, text=True, timeout=120)
+    if result.returncode == 0:
+        raise AssertionError(
+            f"expected helm {' '.join(args)} to fail, but it succeeded"
+        )
+    return result.stderr + "\n" + result.stdout
+
+
+def parse_yaml_docs(rendered):
+    return [doc for doc in yaml.safe_load_all(rendered) if doc]
+
+
+def assert_no_duplicate_env_names(testcase, docs):
+    for doc in docs:
+        kind = doc.get("kind")
+        pod_spec = None
+        if kind in ("Deployment", "StatefulSet", "DaemonSet"):
+            pod_spec = doc["spec"]["template"]["spec"]
+        elif kind == "CronJob":
+            pod_spec = doc["spec"]["jobTemplate"]["spec"]["template"]["spec"]
+        if not pod_spec:
+            continue
+        for container in pod_spec.get("containers", []) + pod_spec.get("initContainers", []):
+            names = [e["name"] for e in container.get("env", [])]
+            testcase.assertEqual(
+                len(names),
+                len(set(names)),
+                f"duplicate env names in {kind}/{doc['metadata']['name']}/{container['name']}: {names}",
+            )
+
+
 class SecuritySbomChartsTests(unittest.TestCase):
-    def test_trivy_operator_lint_and_render(self):
+    def test_dependency_track_v5_vendored_checksum_and_profiles(self):
+        chart = ROOT / "charts/dependency-track"
+        values = chart / "kkamji_local_values.yaml"
+        tgz = chart / "charts/dependency-track-2.11.0.tgz"
+        self.assertTrue(tgz.is_file(), "vendored dependency-track-2.11.0.tgz missing")
+        actual_sha = hashlib.sha256(tgz.read_bytes()).hexdigest()
+        self.assertEqual(actual_sha, EXPECTED_DT_CHART_SHA256)
+
+        # Default profile stays internal ClusterIP (zero Ingress, zero HTTPRoute, zero raw Secret).
+        run_helm(["lint", str(chart)])
+        default_rendered = run_helm(
+            [
+                "template",
+                "dependency-track",
+                str(chart),
+                "-n",
+                "security",
+                "--kube-version",
+                "1.36.1",
+                "--skip-tests",
+            ]
+        )
+        default_docs = parse_yaml_docs(default_rendered)
+        self.assertEqual([d for d in default_docs if d.get("kind") == "Ingress"], [])
+        self.assertEqual([d for d in default_docs if d.get("kind") == "HTTPRoute"], [])
+        self.assertEqual([d for d in default_docs if d.get("kind") == "Secret"], [])
+        self.assertNotIn("operator: Exists", default_rendered)
+        assert_no_duplicate_env_names(self, default_docs)
+
+        # Bootstrap stays internal; explicitly enable the route only for the post-bootstrap profile.
+        run_helm(["lint", str(chart), "-f", str(values)])
+        rendered = run_helm(
+            [
+                "template",
+                "dependency-track",
+                str(chart),
+                "-n",
+                "security",
+                "--kube-version",
+                "1.36.1",
+                "--skip-tests",
+                "-f",
+                str(values),
+            ]
+        )
+        self.assertNotIn("operator: Exists", rendered)
+        docs = parse_yaml_docs(rendered)
+        assert_no_duplicate_env_names(self, docs)
+        self.assertEqual([d for d in docs if d.get("kind") == "Ingress"], [])
+        self.assertEqual([d for d in docs if d.get("kind") == "Secret"], [])
+
+        # Envoy Gateway HTTPRoute contract
+        self.assertFalse(any(d.get("kind") == "HTTPRoute" for d in docs))
+        policy = next(d for d in docs if d.get("kind") == "NetworkPolicy")
+        self.assertEqual(policy["metadata"]["annotations"]["argocd.argoproj.io/sync-wave"], "-2")
+        self.assertEqual([r["ports"][0]["port"] for r in policy["spec"]["ingress"]], [9000])
+        routed = parse_yaml_docs(run_helm([
+            "template", "dependency-track", str(chart), "-n", "security",
+            "-f", str(values), "--set", "dependency-track.httpRoute.enabled=true",
+        ]))
+        allowed = next(d for d in routed if d.get("kind") == "NetworkPolicy")["spec"]["ingress"][1]
+        self.assertEqual(allowed["ports"], [{"protocol": "TCP", "port": 8080}])
+        self.assertEqual(allowed["from"][0]["podSelector"]["matchLabels"]["gateway.envoyproxy.io/owning-gateway-name"], "kkamji")
+        routes = [d for d in routed if d.get("kind") == "HTTPRoute"]
+        self.assertEqual(len(routes), 1)
+        route = routes[0]
+        self.assertEqual(route["spec"]["hostnames"], ["sbom.kkamji.net"])
+        self.assertEqual(
+            route["spec"]["parentRefs"],
+            [
+                {
+                    "group": "gateway.networking.k8s.io",
+                    "kind": "Gateway",
+                    "name": "kkamji",
+                    "namespace": "envoy-gateway-system",
+                    "sectionName": "https",
+                }
+            ],
+        )
+        rules = route["spec"]["rules"]
+        self.assertEqual(rules[0]["matches"][0]["path"]["value"], "/api")
+        self.assertEqual(rules[0]["backendRefs"][0]["name"], "dependency-track-api-server")
+        self.assertEqual(rules[0]["backendRefs"][0]["port"], 8080)
+        self.assertEqual(rules[1]["matches"][0]["path"]["value"], "/")
+        self.assertEqual(rules[1]["backendRefs"][0]["name"], "dependency-track-frontend")
+        self.assertEqual(rules[1]["backendRefs"][0]["port"], 8080)
+
+        # Dedicated CNPG Cluster contract
+        clusters = [d for d in docs if d.get("kind") == "Cluster"]
+        self.assertEqual(len(clusters), 1)
+        cluster = clusters[0]
+        self.assertEqual(cluster["metadata"]["name"], "dependency-track-db")
+        self.assertEqual(cluster["metadata"]["annotations"]["argocd.argoproj.io/sync-wave"], "-1")
+        self.assertEqual(
+            cluster["metadata"]["annotations"]["argocd.argoproj.io/sync-options"],
+            "Prune=false,Delete=false",
+        )
+        self.assertEqual(cluster["spec"]["instances"], 1)
+        self.assertEqual(cluster["spec"]["imageName"], EXPECTED_CNPG_IMAGE)
+        self.assertFalse(cluster["spec"]["enableSuperuserAccess"])
+        self.assertEqual(cluster["spec"]["storage"]["size"], "20Gi")
+        self.assertEqual(cluster["spec"]["storage"]["storageClass"], "local-path")
+        self.assertIn(
+            "CREATE EXTENSION IF NOT EXISTS pg_trgm;",
+            cluster["spec"]["bootstrap"]["initdb"]["postInitApplicationSQL"],
+        )
+        self.assertTrue(cluster["spec"].get("affinity"))
+
+        # ExternalSecrets contract (external-secrets.io/v1, Orphan + Retain, wave -2)
+        es_list = [d for d in docs if d.get("kind") == "ExternalSecret"]
+        self.assertEqual(len(es_list), 2)
+        es_by_name = {d["metadata"]["name"]: d for d in es_list}
+        self.assertEqual(set(es_by_name.keys()), {"dependency-track-db-app", "dependency-track-kek"})
+        for es in es_list:
+            self.assertEqual(es["apiVersion"], "external-secrets.io/v1")
+            self.assertEqual(es["metadata"]["annotations"]["argocd.argoproj.io/sync-wave"], "-2")
+            self.assertEqual(es["spec"]["secretStoreRef"]["name"], "parameter-store")
+            self.assertEqual(es["spec"]["secretStoreRef"]["kind"], "ClusterSecretStore")
+            self.assertEqual(es["spec"]["target"]["creationPolicy"], "Orphan")
+            self.assertEqual(es["spec"]["target"]["deletionPolicy"], "Retain")
+        self.assertEqual(
+            es_by_name["dependency-track-db-app"]["spec"]["data"][0]["remoteRef"]["key"],
+            "/kkamji/security/dependency-track/database",
+        )
+        self.assertEqual(
+            es_by_name["dependency-track-kek"]["spec"]["data"][0]["remoteRef"]["key"],
+            "/kkamji/security/dependency-track/kek",
+        )
+
+        # Deployments: digest pins, no-surge API rollout, worker affinity, relative API_BASE_URL
+        deployments = {d["metadata"]["name"]: d for d in docs if d.get("kind") == "Deployment"}
+        api_dep = deployments["dependency-track-api-server"]
+        fe_dep = deployments["dependency-track-frontend"]
+        self.assertEqual(
+            api_dep["spec"]["template"]["spec"]["containers"][0]["image"],
+            EXPECTED_DT_APISERVER_IMAGE,
+        )
+        self.assertEqual(
+            fe_dep["spec"]["template"]["spec"]["containers"][0]["image"],
+            EXPECTED_DT_FRONTEND_IMAGE,
+        )
+        self.assertEqual(api_dep["spec"]["strategy"]["rollingUpdate"]["maxSurge"], 0)
+        self.assertTrue(api_dep["spec"]["template"]["spec"].get("affinity"))
+        self.assertTrue(fe_dep["spec"]["template"]["spec"].get("affinity"))
+        fe_env = {e["name"]: e.get("value") for e in fe_dep["spec"]["template"]["spec"]["containers"][0]["env"]}
+        self.assertEqual(fe_env["API_BASE_URL"], "")
+
+        # Namespace isolation check
+        custom_ns_rendered = run_helm(
+            [
+                "template",
+                "dependency-track",
+                str(chart),
+                "-n",
+                "custom-sec",
+                "--kube-version",
+                "1.36.1",
+                "--skip-tests",
+                "-f",
+                str(values),
+            ]
+        )
+        self.assertIn(
+            "dependency-track-db-rw.custom-sec.svc.cluster.local:5432/dtrack",
+            custom_ns_rendered,
+        )
+        custom_docs = parse_yaml_docs(custom_ns_rendered)
+        sm = next(d for d in custom_docs if d.get("kind") == "ServiceMonitor")
+        self.assertEqual(sm["spec"]["namespaceSelector"]["matchNames"], ["custom-sec"])
+
+        # Negative probes: ingress+httpRoute conflict and v4 image tag must fail
+        err_route = run_helm_expect_failure(
+            [
+                "template",
+                "dependency-track",
+                str(chart),
+                "-n",
+                "security",
+                "--kube-version",
+                "1.36.1",
+                "--skip-tests",
+                "-f",
+                str(values),
+                "--set",
+                "dependency-track.ingress.enabled=true",
+                "--set",
+                "dependency-track.httpRoute.enabled=true",
+            ]
+        )
+        self.assertIn("ingress", err_route.lower())
+        err_v4 = run_helm_expect_failure(
+            [
+                "template",
+                "dependency-track",
+                str(chart),
+                "-n",
+                "security",
+                "--kube-version",
+                "1.36.1",
+                "--skip-tests",
+                "-f",
+                str(values),
+                "--set",
+                "dependency-track.apiServer.image.tag=4.13.6",
+            ]
+        )
+        self.assertIn("4.13.6", err_v4)
+
+    def test_trivy_operator_runtime_only_client_server_profile(self):
         chart = ROOT / "charts/trivy-operator"
         values = chart / "kkamji_local_values.yaml"
         run_helm(["lint", str(chart), "-f", str(values)])
@@ -37,11 +295,35 @@ class SecuritySbomChartsTests(unittest.TestCase):
                 str(values),
             ]
         )
-        self.assertIn('OPERATOR_SBOM_GENERATION_ENABLED: "true"', rendered)
+        self.assertNotIn("operator: Exists", rendered)
+        # Enterprise 2-tier split: Dependency-Track owns SBOMs; Trivy Operator stays runtime-only.
+        self.assertIn('OPERATOR_SBOM_GENERATION_ENABLED: "false"', rendered)
+        self.assertIn('OPERATOR_BUILT_IN_TRIVY_SERVER: "true"', rendered)
         self.assertIn('OPERATOR_CONCURRENT_SCAN_JOBS_LIMIT: "1"', rendered)
         self.assertIn("ci-pr,ci-full", rendered)
         self.assertIn("kind: ServiceMonitor", rendered)
         self.assertIn("release: kube-prometheus-stack", rendered)
+        docs = parse_yaml_docs(rendered)
+        assert_no_duplicate_env_names(self, docs)
+        trivy_cfg = next(
+            d
+            for d in docs
+            if d.get("kind") == "ConfigMap"
+            and d["metadata"]["name"] == "trivy-operator-trivy-config"
+        )
+        self.assertEqual(trivy_cfg["data"]["trivy.mode"], "ClientServer")
+        self.assertEqual(trivy_cfg["data"]["trivy.severity"], "HIGH,CRITICAL")
+        sts = next(d for d in docs if d.get("kind") == "StatefulSet" and d["metadata"]["name"] == "trivy-server")
+        self.assertFalse(sts["spec"]["template"]["spec"].get("tolerations"))
+        operator_cfg = next(d for d in docs if d.get("kind") == "ConfigMap" and d["metadata"]["name"] == "trivy-operator")
+        scan_affinity = json.loads(operator_cfg["data"]["scanJob.affinity"])
+        pvc = sts["spec"]["volumeClaimTemplates"][0]["spec"]
+        self.assertEqual(pvc["storageClassName"], "local-path")
+        self.assertEqual(pvc["resources"]["requests"]["storage"], "5Gi")
+        op_dep = next(d for d in docs if d.get("kind") == "Deployment" and d["metadata"]["name"] == "trivy-operator")
+        self.assertEqual(op_dep["spec"]["template"]["spec"]["affinity"], scan_affinity)
+        required = scan_affinity["nodeAffinity"]["requiredDuringSchedulingIgnoredDuringExecution"]
+        self.assertEqual(required["nodeSelectorTerms"][0]["matchExpressions"][0]["values"], ["k8s-w1", "k8s-w2"])
 
     def test_tetragon_worker_only_and_audit_policy(self):
         chart = ROOT / "charts/tetragon"
@@ -60,7 +342,7 @@ class SecuritySbomChartsTests(unittest.TestCase):
                 str(values),
             ]
         )
-        # CRITICAL guard: k8s-m1 sits at 94% RAM, so upstream operator: Exists must NOT appear.
+        # CRITICAL guard: k8s-m1 sits at >90% RAM, so upstream operator: Exists must NOT appear.
         self.assertNotIn("operator: Exists", rendered)
         self.assertIn("kind: TracingPolicy", rendered)
         self.assertIn("homelab-sensitive-file-read-audit", rendered)
@@ -68,7 +350,7 @@ class SecuritySbomChartsTests(unittest.TestCase):
         self.assertIn("release: kube-prometheus-stack", rendered)
         self.assertIn("export-stdout", rendered)
 
-    def test_security_observability_dashboards_rules_and_gated_publisher(self):
+    def test_security_observability_dashboards_rules_and_rust_publisher(self):
         chart = ROOT / "charts/security-observability"
         values = chart / "kkamji_local_values.yaml"
         run_helm(["lint", str(chart), "-f", str(values)])
@@ -87,10 +369,19 @@ class SecuritySbomChartsTests(unittest.TestCase):
         )
         self.assertIn("kind: ServiceMonitor", rendered)
         self.assertIn("security-observability-hubble-metrics", rendered)
-        loki = next(doc for doc in rendered.split("\n---") if "name: security-observability-loki-metrics\n" in doc)
-        self.assertIn('key: prometheus.io/service-monitor\n        operator: NotIn\n        values: ["false"]', loki)
+        loki = next(
+            doc
+            for doc in rendered.split("\n---")
+            if "name: security-observability-loki-metrics\n" in doc
+        )
+        self.assertIn(
+            'key: prometheus.io/service-monitor\n        operator: NotIn\n        values: ["false"]',
+            loki,
+        )
         self.assertIn("kind: PrometheusRule", rendered)
         self.assertIn("TrivyCriticalVulnerabilityDetected", rendered)
+        self.assertIn("DependencyTrackScrapeDown", rendered)
+        self.assertIn("DependencyTrackWorkflowFailures", rendered)
         self.assertIn("HubbleHighDropRate", rendered)
         self.assertIn("TetragonEnforcementSigkill", rendered)
         self.assertIn("EnvoyEdge4xxSpike", rendered)
@@ -100,8 +391,8 @@ class SecuritySbomChartsTests(unittest.TestCase):
         self.assertNotIn("kind: CronJob", rendered)
         self.assertNotIn("kind: ExternalSecret", rendered)
 
-        # Verify publisher renders cleanly with ExternalSecret when explicitly opted in.
-        enabled = run_helm(
+        # Negative probe: enabling publisher without an immutable sha256 image digest must fail.
+        err_digest = run_helm_expect_failure(
             [
                 "template",
                 "security-observability",
@@ -116,13 +407,81 @@ class SecuritySbomChartsTests(unittest.TestCase):
                 "posturePublisher.enabled=true",
             ]
         )
-        self.assertIn("kind: CronJob", enabled)
-        self.assertIn("kind: ExternalSecret", enabled)
-        self.assertIn("name: parameter-store", enabled)
-        self.assertIn("/kkamji/personal/kkamji-platform/app/ingest-token", enabled)
-        self.assertIn(
-            "https://platform.kkamji.net/api/ingest/security-posture", enabled
+        self.assertIn("sha256", err_digest.lower())
+
+        # Positive probe: Rust publisher with digest pin + Dependency-Track v5 enrichment.
+        fake_digest = "sha256:" + "a" * 64
+        enabled = run_helm(
+            [
+                "template",
+                "security-observability",
+                str(chart),
+                "-n",
+                "security",
+                "--kube-version",
+                "1.36.1",
+                "-f",
+                str(values),
+                "--set",
+                "posturePublisher.enabled=true",
+                "--set",
+                f"posturePublisher.image.digest={fake_digest}",
+                "--set",
+                "posturePublisher.dependencyTrack.enabled=true",
+                "--set",
+                "posturePublisher.image.pullSecretName=publisher-ghcr",
+            ]
         )
+        self.assertNotIn("python", enabled.lower())
+        self.assertNotIn("operator: Exists", enabled)
+        docs = parse_yaml_docs(enabled)
+        assert_no_duplicate_env_names(self, docs)
+        es_docs = {d["metadata"]["name"]: d for d in docs if d.get("kind") == "ExternalSecret"}
+        self.assertEqual(
+            set(es_docs.keys()),
+            {
+                "security-observability-posture-ingest-token",
+                "security-observability-posture-dt-api-key",
+            },
+        )
+        for es in es_docs.values():
+            self.assertEqual(es["apiVersion"], "external-secrets.io/v1")
+            self.assertEqual(es["spec"]["target"]["creationPolicy"], "Orphan")
+            self.assertEqual(es["spec"]["target"]["deletionPolicy"], "Retain")
+        cron = next(d for d in docs if d.get("kind") == "CronJob")
+        pod_spec = cron["spec"]["jobTemplate"]["spec"]["template"]["spec"]
+        self.assertFalse(pod_spec["automountServiceAccountToken"])
+        self.assertEqual(pod_spec["imagePullSecrets"], [{"name": "publisher-ghcr"}])
+        self.assertTrue(pod_spec["securityContext"]["runAsNonRoot"])
+        self.assertEqual(pod_spec["securityContext"]["runAsUser"], 65534)
+        container = pod_spec["containers"][0]
+        self.assertEqual(
+            container["image"],
+            f"ghcr.io/kkamji98/security-posture-publisher@{fake_digest}",
+        )
+        self.assertTrue(container["securityContext"]["readOnlyRootFilesystem"])
+        env_map = {e["name"]: e for e in container["env"]}
+        self.assertEqual(
+            env_map["PLATFORM_API_URL"]["value"],
+            "https://platform.kkamji.net/api/ingest/security-posture",
+        )
+        self.assertEqual(
+            env_map["DEPENDENCY_TRACK_URL"]["value"],
+            "https://sbom.kkamji.net",
+        )
+        self.assertEqual(
+            env_map["DEPENDENCY_TRACK_API_KEY"]["valueFrom"]["secretKeyRef"]["name"],
+            "security-posture-dt-api-key",
+        )
+
+    def test_rust_posture_publisher_image_contract(self):
+        img_dir = ROOT / "images/security-posture-publisher"
+        for rel in ("Cargo.toml", "Cargo.lock", "src/lib.rs", "src/main.rs", "Containerfile", ".dockerignore"):
+            self.assertTrue((img_dir / rel).is_file(), f"missing {rel}")
+        containerfile = (img_dir / "Containerfile").read_text(encoding="utf-8")
+        self.assertIn("--locked", containerfile)
+        self.assertIn("USER 65534:65534", containerfile)
+        self.assertNotIn("python", containerfile.lower())
 
     def test_grafana_dashboard_json_validity(self):
         dashboards_dir = ROOT / "charts/security-observability/dashboards"
@@ -145,6 +504,9 @@ class SecuritySbomChartsTests(unittest.TestCase):
                 self.assertLessEqual(
                     pos["x"] + pos["w"], 24, f"panel overflow in {path.name}"
                 )
+        sbom_dash = (dashboards_dir / "security-sbom-overview.json").read_text(encoding="utf-8")
+        self.assertIn("dt_dex_engine_workflow_runs_current", sbom_dash)
+        self.assertIn("dt_dex_engine_runs_completed_total", sbom_dash)
 
     def test_loki_retention_extension_renders_cleanly(self):
         chart = ROOT / "charts/loki"
@@ -182,8 +544,32 @@ class SecuritySbomChartsTests(unittest.TestCase):
                 str(values),
             ]
         )
-        # All 3 security apps default to enabled: false so merge never auto-deploys unapproved workloads.
+        # All 4 security apps default to enabled: false so merge never auto-deploys unapproved workloads.
         self.assertEqual(rendered.strip(), "")
+
+        auto_values = chart / "automation_local_values.yaml"
+        auto_rendered = run_helm(
+            [
+                "template",
+                "automation-root",
+                str(chart),
+                "-n",
+                "argocd",
+                "--kube-version",
+                "1.36.1",
+                "-f",
+                str(auto_values),
+            ]
+        )
+        auto_names = {
+            d["metadata"]["name"]
+            for d in parse_yaml_docs(auto_rendered)
+            if d.get("kind") == "Application"
+        }
+        self.assertIn("security-observability", auto_names)
+        self.assertNotIn("dependency-track", auto_names)
+        self.assertNotIn("trivy-operator", auto_names)
+        self.assertNotIn("tetragon", auto_names)
 
 
 if __name__ == "__main__":
