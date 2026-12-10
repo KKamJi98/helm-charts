@@ -1,0 +1,126 @@
+# OWASP Dependency-Track v5 (5.2.3 / chart 2.11.0) homelab profile for kkamji-lab.
+# - Central CycloneDX SBOM ledger + continuous vulnerability/KEV/policy analysis
+# - Dedicated CNPG PostgreSQL 18.4 in security namespace (isolated from app DBs)
+# - Worker-only scheduling (k8s-w1 preferred, k8s-w2 allowed, k8s-m1 excluded)
+# - External HTTPS route at sbom.kkamji.net stays disabled until secure bootstrap.
+
+database:
+  enabled: true
+  name: dependency-track-db
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.4-system-trixie@sha256:42708a75345b7a48fdd9257b071830783a97fd228529196b6313187a7198e185
+  enableSuperuserAccess: false
+  storage:
+    size: 20Gi
+    storageClass: local-path
+  resources:
+    requests:
+      cpu: 150m
+      memory: 512Mi
+    limits:
+      memory: 1536Mi
+  monitoring:
+    enabled: true
+    releaseLabel: kube-prometheus-stack
+
+externalSecrets:
+  enabled: true
+  refreshInterval: 1h
+  secretStoreRef:
+    name: parameter-store
+    kind: ClusterSecretStore
+  database:
+    ssmKey: /kkamji/security/dependency-track/database
+    targetSecretName: dependency-track-db-app
+    usernameProperty: username
+    passwordProperty: password
+  kek:
+    ssmKey: /kkamji/security/dependency-track/kek
+    targetSecretName: dependency-track-kek
+    kekProperty: kek
+
+dependency-track:
+  image:
+    registry: ghcr.io
+
+  database:
+    jdbcUrl: "jdbc:postgresql://dependency-track-db-rw.{{ .Release.Namespace }}.svc.cluster.local:5432/dtrack?reWriteBatchedInserts=true"
+    existingSecret:
+      name: dependency-track-db-app
+      usernameKey: username
+      passwordKey: password
+
+  secretManagement:
+    provider: database
+    database:
+      kek:
+        mode: config
+        existingSecret:
+          name: dependency-track-kek
+          key: kek
+
+  fileStorage:
+    provider: local
+    local:
+      size: 5Gi
+      storageClassName: local-path
+      accessModes:
+        - ReadWriteOnce
+
+  tolerations: []
+
+  apiServer:
+    topology: monolith
+    image:
+      repository: dependencytrack/apiserver
+      tag: "sha256:d676e488cd25b4d4fc20c0354521ae0a647778da2c8bb81482b8959c32474535"
+    initializer:
+      enabled: false
+    serviceMonitor:
+      enabled: true
+      namespace: security
+      scrapeInterval: 60s
+      scrapeTimeout: 30s
+      labels:
+        release: kube-prometheus-stack
+    extraEnv:
+      - name: EXTRA_JAVA_OPTIONS
+        value: "-XX:MaxRAMPercentage=70.0"
+    web:
+      replicaCount: 1
+      resources:
+        requests:
+          cpu: 250m
+          memory: 1Gi
+        limits:
+          memory: 2Gi
+      tolerations: []
+
+  frontend:
+    enabled: true
+    replicaCount: 1
+    apiBaseUrl: ""
+    image:
+      repository: dependencytrack/frontend
+      tag: "sha256:14520c3742eecb1cb20d76824468264db56c40ead217445ac57a558c68b2d2a3"
+    resources:
+      requests:
+        cpu: 20m
+        memory: 64Mi
+      limits:
+        memory: 192Mi
+    tolerations: []
+
+  ingress:
+    enabled: false
+
+  httpRoute:
+    enabled: false
+    hostnames:
+      - sbom.kkamji.net
+    parentRefs:
+      - group: gateway.networking.k8s.io
+        kind: Gateway
+        name: kkamji
+        namespace: envoy-gateway-system
+        sectionName: https

@@ -1,13 +1,15 @@
 # Trivy Operator homelab profile for kkamji-lab (Hyper-V workers: 15.6GiB RAM each).
-# Provides continuous Kubernetes-native CycloneDX SbomReport, VulnerabilityReport,
-# ExposedSecretReport, ConfigAuditReport, and RbacAssessmentReport with Prometheus metrics.
-# Control-plane k8s-m1 (94% RAM on 2026-11-22) is excluded by default (empty tolerations).
+# Enterprise 2-tier runtime layer: CI Syft + OWASP Dependency-Track v5 own CycloneDX SBOMs,
+# while Trivy Operator stays focused on runtime HIGH/CRITICAL CVEs, ExposedSecret, ConfigAudit,
+# and RBAC reports without SbomReport CRD etcd bloat on k8s-m1 (91% RAM on 2026-12-10).
+# Built-in Trivy server (ClientServer mode) caches the vulnerability DB once across scan jobs.
 trivy-operator:
   # Exclude ephemeral ARC CI runner namespaces to avoid churn and RAM spikes.
   excludeNamespaces: "ci-pr,ci-full"
 
   operator:
-    sbomGenerationEnabled: true
+    sbomGenerationEnabled: false
+    builtInTrivyServer: true
     vulnerabilityScannerEnabled: true
     exposedSecretScannerEnabled: true
     configAuditScannerEnabled: true
@@ -37,15 +39,26 @@ trivy-operator:
       release: kube-prometheus-stack
 
   trivy:
-    mode: Standalone
+    # builtInTrivyServer=true overrides trivy.mode to ClientServer and wires serverURL automatically.
     slow: true
-    severity: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
+    severity: HIGH,CRITICAL
+    storageClassEnabled: true
+    storageClassName: "local-path"
+    storageSize: "5Gi"
     resources:
       requests:
-        cpu: 100m
+        cpu: 50m
         memory: 128Mi
       limits:
         memory: 512Mi
+    server:
+      replicas: 1
+      resources:
+        requests:
+          cpu: 50m
+          memory: 256Mi
+        limits:
+          memory: 768Mi
 
   resources:
     requests:
@@ -55,3 +68,26 @@ trivy-operator:
       memory: 512Mi
 
   tolerations: []
+  # The built-in StatefulSet has no affinity value in the pinned chart.
+  # Its local PVC remains on whichever tainted-control-plane-excluded worker binds it.
+  affinity: &workerAffinity
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: In
+                values:
+                  - k8s-w1
+                  - k8s-w2
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 50
+          preference:
+            matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: In
+                values:
+                  - k8s-w1
+
+  trivyOperator:
+    scanJobAffinity: *workerAffinity

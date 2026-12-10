@@ -1,0 +1,184 @@
+# Default preparation values for charts/dependency-track.
+# External routing (httpRoute) stays disabled by default; local homelab overrides
+# live in kkamji_local_values.yaml.
+
+database:
+  enabled: true
+  name: dependency-track-db
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.4-system-trixie@sha256:42708a75345b7a48fdd9257b071830783a97fd228529196b6313187a7198e185
+  enableSuperuserAccess: false
+  bootstrap:
+    database: dtrack
+    owner: dtrack
+    secretName: dependency-track-db-app
+    postInitApplicationSQL:
+      - "CREATE EXTENSION IF NOT EXISTS pg_trgm;"
+  storage:
+    size: 20Gi
+    storageClass: local-path
+  postgresql:
+    parameters:
+      max_connections: "100"
+      shared_buffers: "256MB"
+      effective_cache_size: "768MB"
+      work_mem: "8MB"
+      maintenance_work_mem: "128MB"
+  resources:
+    requests:
+      cpu: 150m
+      memory: 512Mi
+    limits:
+      memory: 1536Mi
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: In
+                values:
+                  - k8s-w1
+                  - k8s-w2
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 50
+          preference:
+            matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: In
+                values:
+                  - k8s-w1
+    tolerations: []
+  monitoring:
+    enabled: true
+    releaseLabel: kube-prometheus-stack
+
+externalSecrets:
+  enabled: true
+  refreshInterval: 1h
+  secretStoreRef:
+    name: parameter-store
+    kind: ClusterSecretStore
+  database:
+    ssmKey: /kkamji/security/dependency-track/database
+    targetSecretName: dependency-track-db-app
+    usernameProperty: username
+    passwordProperty: password
+  kek:
+    ssmKey: /kkamji/security/dependency-track/kek
+    targetSecretName: dependency-track-kek
+    kekProperty: kek
+
+dependency-track:
+  image:
+    registry: ghcr.io
+
+  database:
+    jdbcUrl: "jdbc:postgresql://dependency-track-db-rw.{{ .Release.Namespace }}.svc.cluster.local:5432/dtrack?reWriteBatchedInserts=true"
+    existingSecret:
+      name: dependency-track-db-app
+      usernameKey: username
+      passwordKey: password
+
+  secretManagement:
+    provider: database
+    database:
+      kek:
+        mode: config
+        existingSecret:
+          name: dependency-track-kek
+          key: kek
+
+  fileStorage:
+    provider: local
+    local:
+      size: 5Gi
+      storageClassName: local-path
+      accessModes:
+        - ReadWriteOnce
+
+  tolerations: []
+
+  apiServer:
+    topology: monolith
+    image:
+      repository: dependencytrack/apiserver
+      tag: "sha256:d676e488cd25b4d4fc20c0354521ae0a647778da2c8bb81482b8959c32474535"
+    initializer:
+      enabled: false
+    serviceMonitor:
+      enabled: true
+      namespace: security
+      scrapeInterval: 60s
+      scrapeTimeout: 30s
+      labels:
+        release: kube-prometheus-stack
+    extraEnv:
+      - name: EXTRA_JAVA_OPTIONS
+        value: "-XX:MaxRAMPercentage=70.0"
+    web:
+      replicaCount: 1
+      resources:
+        requests:
+          cpu: 250m
+          memory: 1Gi
+        limits:
+          memory: 2Gi
+      tolerations: []
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - k8s-w1
+                      - k8s-w2
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 50
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - k8s-w1
+
+  frontend:
+    enabled: true
+    replicaCount: 1
+    apiBaseUrl: ""
+    image:
+      repository: dependencytrack/frontend
+      tag: "sha256:14520c3742eecb1cb20d76824468264db56c40ead217445ac57a558c68b2d2a3"
+    resources:
+      requests:
+        cpu: 20m
+        memory: 64Mi
+      limits:
+        memory: 192Mi
+    tolerations: []
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: kubernetes.io/hostname
+                  operator: In
+                  values:
+                    - k8s-w1
+                    - k8s-w2
+        preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 50
+            preference:
+              matchExpressions:
+                - key: kubernetes.io/hostname
+                  operator: In
+                  values:
+                    - k8s-w1
+
+  ingress:
+    enabled: false
+
+  httpRoute:
+    enabled: false

@@ -112,13 +112,17 @@
     ".github/workflows/keycloak-consumer-lint.yml"
   ],
   "docs/06_security-sbom-stack.md": [
+    "charts/dependency-track/**",
     "charts/trivy-operator/**",
     "charts/tetragon/**",
     "charts/security-observability/**",
     "charts/loki/kkamji_local_values.yaml",
     "charts/argo-applications/automation_local_values.yaml",
     "charts/argo-applications/security_local_values.yaml",
-    "tests/test_security_sbom_charts.py"
+    "images/security-posture-publisher/**",
+    "tests/test_security_sbom_charts.py",
+    ".github/workflows/build-security-posture-publisher.yml",
+    ".github/workflows/security-sbom-lint.yml"
   ],
   "docs/07_homelab-resource-optimization.md": [
     "charts/metallb/kkamji_local_values.yaml",

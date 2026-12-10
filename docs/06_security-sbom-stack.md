@@ -1,6 +1,6 @@
 ---
 title: Homelab security and SBOM stack
-updated: 2026-11-29T01:00:00+09:00
+updated: 2026-12-10T10:30:00+09:00
 type: architecture
 status: current
 ---
@@ -9,33 +9,48 @@ status: current
 
 ## Architecture summary
 
-`kkamji-lab` uses a hybrid security observability architecture:
+This is the target architecture for the `kkamji-lab` SBOM testbed. Only Stage 1 is live. Custom runtime components use Rust.
 
-- **Observability, SIEM, logs, and raw metrics** stay in the existing monitoring stack (`Prometheus`, `Alertmanager`, `Grafana`, `Loki`, `Alloy`, `Cilium Hubble`, `Envoy Gateway`).
-- **Automated SBOM and vulnerability posture** is provided by `charts/trivy-operator` (v0.38.1 / app v0.36.1), generating Kubernetes-native CycloneDX `SbomReport`, `VulnerabilityReport`, `ExposedSecretReport`, `ConfigAuditReport`, and `RbacAssessmentReport` CRs with Prometheus metrics.
-- **Lightweight eBPF runtime SIEM** is provided by `charts/tetragon` (v1.7.1) on worker nodes only, exporting JSON security events to container `stdout` so the existing `alloy` DaemonSet ships them to `loki`, alongside Prometheus metrics.
-- **Security rules, ServiceMonitors, and dashboards** live in `charts/security-observability` (`security` namespace). Because Prometheus watches all namespaces for `release: kube-prometheus-stack` CRs and Grafana's dashboard sidecar watches `NAMESPACE=ALL` for `grafana_dashboard: "1"`, this chart leaves SHA-pinned `charts/kube-prometheus-stack` and `charts/cilium` untouched while restoring `hubble_*` metrics scraping.
-- **Executive posture hub** lives in `platform.kkamji.net` (`/security` and Home `Systems`), receiving only compact sanitized KPI snapshots via `POST /api/ingest/security-posture` behind `PLATFORM_INGEST_TOKEN` (CronJob gated off by default until approved).
+- **Tier 1 - Central SBOM ledger (`charts/dependency-track`)**: OWASP Dependency-Track v5 (`5.2.3`, upstream Helm chart `2.11.0`, digest-pinned GHCR images) backed by a dedicated CloudNativePG PostgreSQL 18.4 instance (`dependency-track-db`, `20Gi` `local-path`, `pg_trgm` extension) in the `security` namespace. The platform release workflow generates CycloneDX SBOMs with Syft after promotion. Once enabled, the upload job sends them to `https://sbom.kkamji.net` (Envoy Gateway `envoy-gateway-system/kkamji`, listener `https`, `/api` -> `dependency-track-api-server:8080`, `/` -> `dependency-track-frontend:8080`).
+- **Tier 2 - Runtime cluster verification (`charts/trivy-operator`, `charts/tetragon`)**:
+  - `charts/trivy-operator` (v0.38.1) runs in runtime-only mode (`sbomGenerationEnabled: false`, `builtInTrivyServer: true` -> `ClientServer` mode, `severity: HIGH,CRITICAL`). Disabling `SbomReport` CRDs removes etcd MVCC pressure on `k8s-m1` while preserving continuous `VulnerabilityReport`, `ExposedSecretReport`, `ConfigAuditReport`, and `RbacAssessmentReport` checks for deployed pods.
+  - `charts/tetragon` (v1.7.1) runs on worker nodes only (`tolerations: []`, audit-only `TracingPolicy`), exporting JSON events to container `stdout` so `alloy` ships them to `loki` alongside Prometheus metrics.
+- **Security observability (`charts/security-observability`)**: Prometheus `ServiceMonitor`s (`hubble-metrics`, `loki-metrics`), `PrometheusRule` alerts (Trivy, Dependency-Track v5 workflows/scrape, Hubble, Tetragon, Envoy edge), and 3 Grafana dashboards in folder `Security`.
+- **Rust posture publisher (`images/security-posture-publisher`)**: Replaces the earlier inline Python CronJob script with a statically linked Rust binary (`alpine:3.24`, `USER 65534:65534`, `readOnlyRootFilesystem: true`, `automountServiceAccountToken: false`). The CronJob queries Prometheus, Alertmanager, and optionally Dependency-Track v5 (`https://sbom.kkamji.net/api/v1/metrics/portfolio/current`), then posts compact sanitized KPI snapshots (v1 without Dependency-Track, v2 with it) to `https://platform.kkamji.net/api/ingest/security-posture` (gated off by default until an immutable GHCR digest is pinned).
 
-## Live resource audit and sizing (2026-11-22)
+## Live resource audit and sizing (2026-12-10)
 
-Read-only measurements on `kkamji-lab` (Kubernetes v1.36.1, Hyper-V VMs):
+Read-only measurements on `kkamji-lab` (Hyper-V VMs, 78 pods, 60 distinct images): The candidate also renders against the server version `v1.37.1`.
 
-- `k8s-m1` (control-plane): 2.98 GiB allocatable, **2884 MiB (94%) used** (`kube-apiserver` 1735 MiB), 56 GiB root disk free. **No new workloads or DaemonSets may run on `k8s-m1`.** `charts/tetragon/kkamji_local_values.yaml` explicitly sets `tolerations: []` to override the upstream `operator: Exists` toleration.
-- `k8s-w1` (worker): 14.77 GiB allocatable, 3970 MiB (26%) used, 4.72 GiB (31%) requested, 122 GiB root disk free.
-- `k8s-w2` (worker): 14.77 GiB allocatable, 8042 MiB (53%) used, 10.82 GiB (73%) requested, 110 GiB root disk free.
-- Existing PVCs: Prometheus TSDB uses **558 MiB** on a 30 GiB PVC (`retention: 1d`); Loki `storage-loki-0` (10 GiB PVC) stores **~23.4 MiB** compressed chunks under 24h retention (~180 MiB raw ingested), so extending `charts/loki/kkamji_local_values.yaml` to `168h` (7 days) keeps usage well under 1.5 GiB. On 2026-11-23, Loki requests/limits were right-sized (`singleBinary` 15m/480Mi req, 896Mi lim; `sidecar` 5m/112Mi req, 192Mi lim; `gateway` 5m/24Mi req, 64Mi lim) while preserving `168h` retention unchanged ([homelab resource optimization](07_homelab-resource-optimization.md)).
+- `k8s-m1` (control-plane): 2.98 GiB allocatable, **2778 MiB (91%) used** (`kube-apiserver` 1417 MiB). **Do not schedule the new workloads or DaemonSets on `k8s-m1`, and do not enable SBOM report generation.** All security charts set `tolerations: []` and never render `operator: Exists`.
+- `k8s-w1` (worker): 14.77 GiB allocatable, 7010 MiB (46%) used (~8.1 GiB free).
+- `k8s-w2` (worker): 14.77 GiB allocatable, 5307 MiB (35%) used (~9.8 GiB free). Worker affinity prefers `k8s-w1` (`weight: 50`) while allowing `k8s-w2` to preserve `3584Mi` scheduling headroom for `kkamji-platform-full` ARC runners ([homelab resource optimization](07_homelab-resource-optimization.md)).
+- Default StorageClass: `local-path` (`rancher.io/local-path`, `WaitForFirstConsumer`).
+- Existing PVCs: `charts/loki/kkamji_local_values.yaml` keeps `168h` (7-day) retention with right-sized single-binary requests/limits.
 
-Estimated steady-state addition:
+Rendered steady-state resources and rollout peak budget (`security` namespace):
 
-| Component | Placement | CPU req | Memory req / lim | Notes |
+| Component | Placement | CPU req | Memory req / lim | Storage / Rollout Notes |
 |---|---|---:|---:|---|
-| `trivy-operator` | 1 worker pod | 50m | 150Mi / 512Mi | `scanJobsConcurrentLimit: 1`, `trivy.slow: true`, excludes `ci-pr,ci-full` |
-| `tetragon` DaemonSet | `k8s-w1`, `k8s-w2` only | 2x 50m + 2x 10m | 2x (128Mi+32Mi) / 2x (384Mi+96Mi) | `tolerations: []` skips `k8s-m1`; audit-only `TracingPolicy` |
-| `tetragon-operator` | 1 worker pod | 10m | 64Mi / 128Mi | Manages `TracingPolicy` CRDs |
-| `security-observability` | CRs + ConfigMaps | 0m | 0Mi | Optional 5m CronJob (`enabled: false`) uses 20m / 32Mi ephemeral |
+| `dependency-track-db` (CNPG PG 18.4) | 1 worker (`k8s-w1` pref) | 150m | 512Mi / 1536Mi | `20Gi` `local-path`, `pg_trgm`, `Prune=false,Delete=false`, `sync-wave: "-1"` |
+| `dependency-track-api-server` (v5.2.3 monolith) | 1 worker (`k8s-w1` pref) | 250m | 1Gi / 2Gi | `5Gi` `local-path`, `maxSurge: 0` (no double-RAM upgrade spike), `MaxRAMPercentage=70.0` |
+| `dependency-track-frontend` (v5.2.3) | 1 worker (`k8s-w1` pref) | 20m | 64Mi / 192Mi | Relative `API_BASE_URL=""` over `sbom.kkamji.net` |
+| `trivy-operator` | 1 worker (`k8s-w1` pref) | 50m | 150Mi / 512Mi | `sbomGenerationEnabled: false`, `scanJobsConcurrentLimit: 1`, excludes `ci-pr,ci-full` |
+| `trivy-server` (built-in ClientServer) | Either worker (local PVC, control-plane taint required) | 50m | 256Mi / 768Mi | `5Gi` `local-path` shared vulnerability DB cache; scan jobs `50m / 128Mi-512Mi` (`HIGH,CRITICAL`) |
+| `tetragon` DaemonSet | `k8s-w1`, `k8s-w2` only | 2x (50m+10m) | 2x (128Mi+32Mi) / 2x (384Mi+96Mi) | `tolerations: []` skips `k8s-m1`; audit-only `TracingPolicy` |
+| `tetragon-operator` | 1 worker | 10m | 64Mi / 128Mi | Manages `TracingPolicy` CRDs |
+| `security-observability` + Rust `posture-publisher` | CRs + 5m CronJob (`enabled: false`) | 20m (ephemeral) | 16Mi / 64Mi | Requires immutable `ghcr.io/kkamji98/security-posture-publisher@sha256:...` digest |
 
-Total steady-state request addition is ~470 MiB (~1.0-1.4 GiB peak with one scan job), compared to 6-10+ GiB minimum for Dependency-Track v5 or 4-8 GiB for Wazuh/OpenSearch.
+Combined steady-state request addition across all stages is ~2.39 GiB (vs ~18.5 GiB worker free RAM), with `maxSurge: 0` preventing a 2x 2GiB surge during Dependency-Track API updates. Note that Dependency-Track v5 sizing (`1Gi / 2Gi` API + `512Mi / 1536Mi` PG) is an initial homelab evaluation profile for ~60 images; observe OSV/NVD initial mirror sync and adjust memory limits if needed.
+
+## External Secrets prerequisites (SSM Parameter Store)
+
+All stateful credentials use `external-secrets.io/v1` (`ClusterSecretStore/parameter-store`, `creationPolicy: Orphan`, `deletionPolicy: Retain`, `sync-wave: "-2"` for Dependency-Track) and never store secret values in Git:
+
+- `/kkamji/security/dependency-track/database` (`SecureString` JSON with `username`, `password`) -> `Secret/dependency-track-db-app` (`kubernetes.io/basic-auth`)
+- `/kkamji/security/dependency-track/kek` (`SecureString` JSON with `kek`, base64-encoded 32-byte AES key) -> `Secret/dependency-track-kek` (`Opaque`)
+- `/kkamji/personal/kkamji-platform/app/ingest-token` (`SecureString`) -> `Secret/security-posture-ingest-token` (`PLATFORM_INGEST_TOKEN`)
+- `/kkamji/security/dependency-track/posture-api-key` (`SecureString` JSON with `api_key`, DT read-only `VIEW_PORTFOLIO` team key) -> `Secret/security-posture-dt-api-key` (`DEPENDENCY_TRACK_API_KEY`)
 
 ## Hubble metrics discovery fix
 
@@ -45,22 +60,27 @@ The Loki monitor excludes Services labeled `prometheus.io/service-monitor: "fals
 
 ## Staged rollout and rollback
 
-`charts/argo-applications/automation_local_values.yaml` manages the staged rollout for `security-observability`, `trivy-operator`, and `tetragon` under `project: management` (`namespace: security`) without modifying SHA-pinned `charts/argocd` or OIDC-coupled `management_local_values.yaml`. `charts/argo-applications/security_local_values.yaml` retains the offline reference template.
+`charts/argo-applications/automation_local_values.yaml` manages the staged rollout for `security-observability`, `dependency-track`, `trivy-operator`, and `tetragon` under `project: management` (`namespace: security`) without modifying SHA-pinned `charts/argocd` or OIDC-coupled `management_local_values.yaml`. `charts/argo-applications/security_local_values.yaml` retains the offline reference template (all 4 apps `enabled: false`).
 
-1. **Stage 1 (Observability + Loki 7d):** Merge Loki retention update and enable `security-observability` (`enabled: true`). Verify `hubble_drop_total` in Prometheus and 3 dashboards in Grafana folder `Security`.
-2. **Stage 2 (SBOM Automation):** Enable `trivy-operator` (`enabled: true`). Verify `SbomReport` / `VulnerabilityReport` CRs and `trivy_image_vulnerabilities` metrics while checking worker RAM.
-3. **Stage 3 (Runtime SIEM):** Enable `tetragon` (`enabled: true`). Verify exactly 2 DaemonSet pods (`k8s-w1`, `k8s-w2`; 0 on `k8s-m1`) and JSON logs in Loki (`{namespace="security", container="export-stdout"}`).
-4. **Stage 4 (Platform Hub):** Deploy `kkamji-platform` `/security` image pin, verify `ClusterSecretStore/parameter-store` key `/kkamji/personal/kkamji-platform/app/ingest-token`, then enable `posturePublisher.enabled: true`.
+1. **Stage 1 (Observability + Loki 7d - live):** `security-observability` (`enabled: true`) and Loki `168h` retention are synced and healthy. Grafana folder `Security` hosts 3 dashboards including Dependency-Track v5 workflow/API panels.
+2. **Stage 2a (Central SBOM Ledger - Dependency-Track v5 + CNPG):** Provision the two SSM SecureString parameters (`/kkamji/security/dependency-track/database` and `/kkamji/security/dependency-track/kek`), then enable `dependency-track` (`enabled: true`). Verify CNPG `dependency-track-db` Ready (`pg_trgm` installed), API readiness, and Prometheus scraping `dt_dex_engine_*`. Keep `dependency-track.httpRoute.enabled: false` while bootstrapping and securing the administrator via port-forward. The pre-sync ingress policy permits only the Prometheus management scrape during bootstrap. Verify no other policy permits API ingress and that a normal pod is denied before proceeding. After access is verified, enable the route separately and verify `Accepted`/`ResolvedRefs`, TLS, and authenticated API access.
+3. **Stage 2b (Runtime CVE/Config Layer):** Enable `trivy-operator` (`enabled: true`). Verify `trivy-server` StatefulSet Ready, `trivy.mode: ClientServer`, `OPERATOR_SBOM_GENERATION_ENABLED=false` (no `SbomReport` objects generated), and `trivy_image_vulnerabilities` metrics.
+4. **Stage 3 (Runtime SIEM):** Enable `tetragon` (`enabled: true`). Verify 2 DaemonSet pods (`k8s-w1`, `k8s-w2`; 0 on `k8s-m1`) and JSON logs in Loki (`{namespace="security", container="export-stdout"}`).
+5. **Stage 4 (Rust Posture Publisher + Platform Hub v2):** Publish `ghcr.io/kkamji98/security-posture-publisher` via `workflow_dispatch` (`publish: true`), pin its immutable `sha256` digest in `charts/security-observability/kkamji_local_values.yaml`, verify pull access to that exact digest, and set `posturePublisher.image.pullSecretName` to an existing namespace-scoped GHCR credential if the package is private, provision `/kkamji/security/dependency-track/posture-api-key`, deploy `kkamji-platform` V45 (`schemaVersion: 2`), and enable `posturePublisher.enabled: true` + `posturePublisher.dependencyTrack.enabled: true`.
+6. **Stage 5 (CI Syft CycloneDX Upload):** Configure the Dependency-Track GitHub Actions OIDC provider `github-actions` and service account `kkamji-platform-ci` (only `BOM_UPLOAD` and `PROJECT_CREATION_UPLOAD`). Bind the account to the platform repository, `refs/heads/main`, and the release SBOM workflow identity; validate a wrong ref is refused. In `KKamJi98/kkamji-platform`, set `DEPENDENCY_TRACK_UPLOAD=true` only after that check. Verify ingestion and analysis of one promoted image digest. No long-lived CI upload key is needed.
 
-Rollback for each stage is setting `enabled: false` (or reverting the Git commit) via GitOps. Audit-only `TracingPolicy` performs no `SIGKILL` enforcement, and no existing PVCs or Secrets are removed on rollback.
+Disable CI upload by clearing the repository variable and deny the workload identity binding if immediate revocation is required. Revert the specific GitOps flag for other stages after previewing the prune set. The CNPG `Cluster` has `Prune=false,Delete=false`; ExternalSecret targets are orphaned and retained. Do not assume those safeguards protect every PVC. Back up or explicitly preserve local file storage before removing the Application. The single CNPG instance and its `local-path` volume are not highly available or backed up by this profile. Audit-only `TracingPolicy` performs no `SIGKILL` enforcement.
 
 ## Local validation
 
 ```bash
+helm lint charts/dependency-track
+helm lint charts/dependency-track -f charts/dependency-track/kkamji_local_values.yaml
 helm lint charts/trivy-operator -f charts/trivy-operator/kkamji_local_values.yaml
 helm lint charts/tetragon -f charts/tetragon/kkamji_local_values.yaml
 helm lint charts/security-observability -f charts/security-observability/kkamji_local_values.yaml
 helm lint charts/loki -f charts/loki/kkamji_local_values.yaml
-python3 -m unittest tests/test_security_sbom_charts.py
+python3 -m unittest discover -s tests -p test_security_sbom_charts.py -v
+(cd images/security-posture-publisher && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked && cargo run --locked -- --self-test)
 python3 docs/_meta/docs_lint.py --root . --base origin/main
 ```
