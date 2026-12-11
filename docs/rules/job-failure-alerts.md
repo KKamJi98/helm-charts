@@ -1,6 +1,6 @@
 ---
 title: Job failure alert recovery exception
-updated: 2026-11-27
+updated: 2026-12-12T01:18:00+09:00
 type: runbook
 status: current
 ---
@@ -81,7 +81,10 @@ archive, Chart.yaml, Chart.lock, all other rules, every workload, storage, Secre
 route and receiver remain identical. Rendered Secret values are never logged or
 persisted. Only local monitoring whole-render counts/hashes in older regression
 checks are rebased; fixed Grafana Deployment/Pod, storage guard, crypto and
-original `main9a.json` oracles are retained.
+original `main9a.json` oracles are retained. In the shared legacy-render test,
+Hubble's patched image digests are asserted separately; only those two fields are
+normalized before checking the original Cilium whole-render hash. This does not
+relax the monitoring, storage, or credential assertions.
 
 The first historical-failure test was observed failing against the upstream rule
 before the values edit, then passing against the rendered replacement. Fixtures

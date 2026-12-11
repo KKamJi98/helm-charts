@@ -96,6 +96,9 @@ cilium:
       # Deploy the Hubble UI.
       enabled: true
       backend:
+        image:
+          tag: "v0.13.7"
+          digest: "sha256:e47a10fb74ee01ac6230895dafb2f180558fbfc4ff3cc0409e767ee995525b0f"
         resources:
           requests:
             cpu: 5m
@@ -103,6 +106,9 @@ cilium:
           limits:
             memory: 160Mi
       frontend:
+        image:
+          tag: "v0.13.7"
+          digest: "sha256:1773bca237e3fc3d922b50f6d0e40ef17f8eca3fe5cd1abc6620eef88a640346"
         resources:
           requests:
             cpu: 5m
