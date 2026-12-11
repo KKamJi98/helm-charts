@@ -15,9 +15,13 @@ spec:
   kprobes:
     - call: "security_file_open"
       syscall: false
+      return: false
       args:
         - index: 0
           type: "file"
+          maxData: false
+          resolve: ""
+          returnCopy: false
       selectors:
         - matchNamespaces:
             - namespace: Mnt
