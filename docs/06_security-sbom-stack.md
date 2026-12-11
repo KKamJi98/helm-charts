@@ -1,6 +1,6 @@
 ---
 title: Homelab security and SBOM stack
-updated: 2026-12-11T11:06:58+09:00
+updated: 2026-12-11T21:29:39+09:00
 type: architecture
 status: current
 ---
@@ -51,6 +51,10 @@ All stateful credentials use `external-secrets.io/v1` (`ClusterSecretStore/param
 - `/kkamji/security/dependency-track/kek` (`SecureString` JSON with `kek`, base64-encoded 32-byte AES key) -> `Secret/dependency-track-kek` (`Opaque`)
 - `/kkamji/personal/kkamji-platform/app/ingest-token` (`SecureString`) -> `Secret/security-posture-ingest-token` (`PLATFORM_INGEST_TOKEN`)
 - `/kkamji/security/dependency-track/posture-api-key` (`SecureString` JSON with `api_key`, DT read-only `VIEW_PORTFOLIO` team key) -> `Secret/security-posture-dt-api-key` (`DEPENDENCY_TRACK_API_KEY`)
+
+## Exposed-secret alert exception
+
+Trivy retains the scan report and summary for all findings. The critical alert exempts a report and severity only when its summary and complete detail each show exactly one matching `private-key` finding at `/etc/ssl/private/ssl-cert-snakeoil.key` for the verified `ghcr.io/cloudnative-pg/postgresql` digest `sha256:42708a75345b7a48fdd9257b071830783a97fd228529196b6313187a7198e185`. Live PostgreSQL TLS handshakes showed separate CNPG server certificates, not the image's default fixture key. An unexpected detail can trigger on its own. Missing or inconsistent data, duplicate details, another finding in the same image, and a new digest do not qualify for the exception. Reverify the exception when the image changes; do not disable the scanner. The vulnerability alert is unchanged.
 
 ## Hubble metrics discovery fix
 
