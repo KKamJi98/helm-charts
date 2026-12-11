@@ -23,14 +23,39 @@ spec:
             dashboard_url: "https://grafana.kkamji.net/d/homelab-security-sbom"
 
         - alert: TrivyExposedSecretDetected
-          expr: sum(trivy_image_exposedsecrets) > 0
+          expr: >-
+            sum(
+              (
+                (trivy_image_exposedsecrets > 0)
+                or count without (secret_category, secret_rule_id, secret_target, secret_title) (
+                  trivy_exposedsecrets_info
+                )
+              ) unless (
+                (trivy_image_exposedsecrets == 1)
+                and count without (secret_category, secret_rule_id, secret_target, secret_title) (
+                  trivy_exposedsecrets_info
+                ) == 1
+                and count without (secret_category, secret_rule_id, secret_target, secret_title) (
+                  trivy_exposedsecrets_info{
+                    image_registry="ghcr.io",
+                    image_repository="cloudnative-pg/postgresql",
+                    image_digest="sha256:42708a75345b7a48fdd9257b071830783a97fd228529196b6313187a7198e185",
+                    severity="High",
+                    secret_category="AsymmetricPrivateKey",
+                    secret_rule_id="private-key",
+                    secret_target="/etc/ssl/private/ssl-cert-snakeoil.key",
+                    secret_title="Asymmetric Private Key"
+                  } == 1
+                ) == 1
+              )
+            ) > 0
           for: 5m
           labels:
             severity: critical
             category: sbom
           annotations:
             summary: "Exposed secret detected in container image"
-            description: "Trivy Operator detected {{ printf `{{ $value | printf \"%.0f\" }}` }} exposed secret finding(s) in running cluster images."
+            description: "Trivy Operator detected {{ `{{ $value | printf \"%.0f\" }}` }} unexcepted exposed secret finding(s) in scanned cluster workload images."
             dashboard_url: "https://grafana.kkamji.net/d/homelab-security-sbom"
 
         - alert: TrivyOperatorScrapeDown
