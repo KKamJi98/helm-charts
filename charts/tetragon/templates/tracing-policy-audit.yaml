@@ -3,6 +3,9 @@ apiVersion: cilium.io/v1alpha1
 kind: TracingPolicy
 metadata:
   name: homelab-sensitive-file-read-audit
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    argocd.argoproj.io/sync-wave: "1"
   labels:
     app.kubernetes.io/part-of: homelab-security
     app.kubernetes.io/managed-by: {{ .Release.Service }}
