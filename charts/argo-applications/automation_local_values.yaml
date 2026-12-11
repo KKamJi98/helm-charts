@@ -209,7 +209,7 @@ applications:
           - kkamji_local_values.yaml
 
   dependency-track:
-    enabled: false
+    enabled: true
     name: dependency-track
     project: management
     destination:

@@ -1,6 +1,6 @@
 ---
 title: Private Keycloak admin HTTPS candidate
-updated: 2026-11-29T01:29:00+09:00
+updated: 2026-12-11T10:17:14+09:00
 type: runbook
 status: current
 ---
@@ -159,3 +159,5 @@ The prepared epoch7 close restores the exact automation-root snapshot for the te
 The 2026-11-22 hindsight-dot retirement disables `hindsight-dot-staging`, so the automation-root snapshot drops from 10 to 9 Application objects and only that count and digest change. Keycloak management/personal roots and security assertions remain unchanged.
 
 The 2026-11-22 Stage 1 security-observability activation adds `security-observability` (`trivy-operator` and `tetragon` remain `enabled: false`), bringing the automation-root snapshot from 9 to 10 Application objects while keeping the 9 existing automation Applications, Keycloak management/personal roots, and security assertions unchanged.
+
+The internal Dependency-Track activation adds only `dependency-track` to the current automation root (9 to 10 objects). Removing that one object reproduces the previous digest. Keycloak roots and admission assertions are unchanged.
