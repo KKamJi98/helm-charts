@@ -1,6 +1,6 @@
 ---
 title: Homelab security and SBOM stack
-updated: 2026-12-11T10:12:02+09:00
+updated: 2026-12-11T10:34:27+09:00
 type: architecture
 status: current
 ---
@@ -9,7 +9,7 @@ status: current
 
 ## Architecture summary
 
-This is the target architecture for the `kkamji-lab` SBOM testbed. Only Stage 1 is live. Custom runtime components use Rust.
+This is the target architecture for the `kkamji-lab` SBOM testbed. Stages 1 and 2a are enabled in GitOps. Custom runtime components use Rust.
 
 - **Tier 1 - Central SBOM ledger (`charts/dependency-track`)**: OWASP Dependency-Track v5 (`5.2.3`, upstream Helm chart `2.11.0`, digest-pinned GHCR images) backed by a dedicated CloudNativePG PostgreSQL 18.4 instance (`dependency-track-db`, `20Gi` `local-path`, `pg_trgm` extension) in the `security` namespace. The platform release workflow generates CycloneDX SBOMs with Syft after promotion. Once enabled, the upload job sends them to `https://sbom.kkamji.net` (Envoy Gateway `envoy-gateway-system/kkamji`, listener `https`, `/api` -> `dependency-track-api-server:8080`, `/` -> `dependency-track-frontend:8080`).
 - **Tier 2 - Runtime cluster verification (`charts/trivy-operator`, `charts/tetragon`)**:
@@ -63,7 +63,7 @@ The Loki monitor excludes Services labeled `prometheus.io/service-monitor: "fals
 `charts/argo-applications/automation_local_values.yaml` manages the staged rollout for `security-observability`, `dependency-track`, `trivy-operator`, and `tetragon` under `project: management` (`namespace: security`) without modifying SHA-pinned `charts/argocd` or OIDC-coupled `management_local_values.yaml`. `charts/argo-applications/security_local_values.yaml` retains the offline reference template (all 4 apps `enabled: false`).
 
 1. **Stage 1 (Observability + Loki 7d - live):** `security-observability` (`enabled: true`) and Loki `168h` retention are synced and healthy. Grafana folder `Security` hosts 3 dashboards including Dependency-Track v5 workflow/API panels.
-2. **Stage 2a (Central SBOM Ledger - Dependency-Track v5 + CNPG):** The active automation profile enables only Dependency-Track among the new apps and retains `httpRoute.enabled: false`. Before merging the activation, provision the two SSM SecureString parameters (`/kkamji/security/dependency-track/database` and `/kkamji/security/dependency-track/kek`), then merge the internal activation. Verify CNPG `dependency-track-db` Ready (`pg_trgm` installed), API readiness, and Prometheus scraping `dt_dex_engine_*`. Keep `dependency-track.httpRoute.enabled: false` while bootstrapping and securing the administrator via port-forward. The pre-sync ingress policy permits only the Prometheus management scrape during bootstrap. Verify no other policy permits API ingress and that a normal pod is denied before proceeding. After access is verified, enable the route separately and verify `Accepted`/`ResolvedRefs`, TLS, and authenticated API access.
+2. **Stage 2a (Central SBOM Ledger - Dependency-Track v5 + CNPG):** Dependency-Track is enabled independently of the runtime scanners. Bootstrap starts without HTTPRoute: pass `dependency-track.httpRoute.enabled=false` before initialization, provision the DB and KEK SSM SecureStrings, and verify CNPG, `pg_trgm`, API and Prometheus scraping. The bootstrap policy allows only Prometheus TCP 9000. The production profile enables `sbom.kkamji.net` after the admin password is rotated and an ordinary pod is verified unable to reach the API or frontend. Only this Envoy Gateway may reach TCP 8080. ExternalDNS publishes the route; its `upsert-only` policy can leave DNS on route removal. To close access, revert the route and its paired network allow rule before any DNS cleanup. Retain CNPG, PVCs, and saved credentials.
 3. **Stage 2b (Runtime CVE/Config Layer):** Enable `trivy-operator` (`enabled: true`). Verify `trivy-server` StatefulSet Ready, `trivy.mode: ClientServer`, `OPERATOR_SBOM_GENERATION_ENABLED=false` (no `SbomReport` objects generated), and `trivy_image_vulnerabilities` metrics.
 4. **Stage 3 (Runtime SIEM):** Enable `tetragon` (`enabled: true`). Verify 2 DaemonSet pods (`k8s-w1`, `k8s-w2`; 0 on `k8s-m1`) and JSON logs in Loki (`{namespace="security", container="export-stdout"}`).
 5. **Stage 4 (Rust Posture Publisher + Platform Hub v2):** Publish `ghcr.io/kkamji98/security-posture-publisher` via `workflow_dispatch` (`publish: true`), pin its immutable `sha256` digest in `charts/security-observability/kkamji_local_values.yaml`, verify pull access to that exact digest, and set `posturePublisher.image.pullSecretName` to an existing namespace-scoped GHCR credential if the package is private, provision `/kkamji/security/dependency-track/posture-api-key`, deploy `kkamji-platform` V45 (`schemaVersion: 2`), and enable `posturePublisher.enabled: true` + `posturePublisher.dependencyTrack.enabled: true`.

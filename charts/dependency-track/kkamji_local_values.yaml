@@ -2,7 +2,7 @@
 # - Central CycloneDX SBOM ledger + continuous vulnerability/KEV/policy analysis
 # - Dedicated CNPG PostgreSQL 18.4 in security namespace (isolated from app DBs)
 # - Worker-only scheduling (k8s-w1 preferred, k8s-w2 allowed, k8s-m1 excluded)
-# - External HTTPS route at sbom.kkamji.net stays disabled until secure bootstrap.
+# - External HTTPS at sbom.kkamji.net is enabled after secure bootstrap.
 
 database:
   enabled: true
@@ -115,7 +115,7 @@ dependency-track:
     enabled: false
 
   httpRoute:
-    enabled: false
+    enabled: true
     hostnames:
       - sbom.kkamji.net
     parentRefs:
