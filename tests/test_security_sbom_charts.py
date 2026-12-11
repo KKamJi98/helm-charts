@@ -570,7 +570,13 @@ class SecuritySbomChartsTests(unittest.TestCase):
         }
         self.assertIn("security-observability", auto_names)
         self.assertIn("dependency-track", auto_names)
-        self.assertNotIn("trivy-operator", auto_names)
+        self.assertIn("trivy-operator", auto_names)
+        dt = next(d for d in parse_yaml_docs(auto_rendered) if d.get("metadata", {}).get("name") == "dependency-track")
+        self.assertEqual(dt["spec"]["ignoreDifferences"], [{
+            "group": "gateway.networking.k8s.io", "kind": "HTTPRoute",
+            "name": "dependency-track", "namespace": "security",
+            "jqPathExpressions": ['.spec.rules[]?.backendRefs[]? | select(.kind == "Service" and .group == "") | .group'],
+        }])
         self.assertNotIn("tetragon", auto_names)
 
 

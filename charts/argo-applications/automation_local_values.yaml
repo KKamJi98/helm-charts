@@ -221,9 +221,16 @@ applications:
       helm:
         valueFiles:
           - kkamji_local_values.yaml
+    ignoreDifferences:
+      - group: gateway.networking.k8s.io
+        kind: HTTPRoute
+        name: dependency-track
+        namespace: security
+        jqPathExpressions:
+          - .spec.rules[]?.backendRefs[]? | select(.kind == "Service" and .group == "") | .group
 
   trivy-operator:
-    enabled: false
+    enabled: true
     name: trivy-operator
     project: management
     destination:
