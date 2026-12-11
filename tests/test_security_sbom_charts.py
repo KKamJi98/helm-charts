@@ -347,7 +347,12 @@ class SecuritySbomChartsTests(unittest.TestCase):
         # CRITICAL guard: k8s-m1 sits at >90% RAM, so upstream operator: Exists must NOT appear.
         self.assertNotIn("operator: Exists", rendered)
         self.assertIn("kind: TracingPolicy", rendered)
-        self.assertIn("homelab-sensitive-file-read-audit", rendered)
+        policy = next(d for d in parse_yaml_docs(rendered) if d.get("kind") == "TracingPolicy")
+        self.assertEqual(policy["metadata"]["name"], "homelab-sensitive-file-read-audit")
+        self.assertEqual(policy["metadata"]["annotations"], {
+            "argocd.argoproj.io/sync-options": "SkipDryRunOnMissingResource=true",
+            "argocd.argoproj.io/sync-wave": "1",
+        })
         self.assertNotIn("action: Sigkill", rendered)
         self.assertIn("release: kube-prometheus-stack", rendered)
         self.assertIn("export-stdout", rendered)
