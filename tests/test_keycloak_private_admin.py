@@ -259,7 +259,7 @@ class PrivateActivationTests(unittest.TestCase):
                                     "app.kubernetes.io/managed-by": "Helm", "helm.sh/chart": "argo-applications-0.1.0"},
                          "annotations": {"argocd.argoproj.io/manifest-generate-paths": "."}})
         for root, count, expected in [
-            ("automation", 11, "785502165b7fc35e6784a0b4fc4f75f42b6f73093a36de7b448f6f721fa98842"),
+            ("automation", 12, "2454ca0b83fed526ff3ed480120126fe84574a7e1434bb7f08e30c2edd9596b9"),
             ("personal", 2, "b3ba1fb82e70aab14d7423f9987ced4b963e0a0d0b8e083d1e55f8f998353e47"),
         ]:
             args[2] = root + "-root"

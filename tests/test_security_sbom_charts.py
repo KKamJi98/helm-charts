@@ -577,7 +577,7 @@ class SecuritySbomChartsTests(unittest.TestCase):
             "name": "dependency-track", "namespace": "security",
             "jqPathExpressions": ['.spec.rules[]?.backendRefs[]? | select(.kind == "Service" and .group == "") | .group'],
         }])
-        self.assertNotIn("tetragon", auto_names)
+        self.assertIn("tetragon", auto_names)
 
 
 if __name__ == "__main__":

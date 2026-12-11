@@ -244,7 +244,7 @@ applications:
           - kkamji_local_values.yaml
 
   tetragon:
-    enabled: false
+    enabled: true
     name: tetragon
     project: management
     destination:
