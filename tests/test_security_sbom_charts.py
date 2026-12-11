@@ -528,7 +528,7 @@ class SecuritySbomChartsTests(unittest.TestCase):
         self.assertIn("retention_period: 168h", rendered)
         self.assertIn("reject_old_samples_max_age: 168h", rendered)
 
-    def test_staged_argo_applications_default_disabled(self):
+    def test_security_reference_disabled_and_live_rollout_scoped(self):
         chart = ROOT / "charts/argo-applications"
         values = chart / "security_local_values.yaml"
         rendered = run_helm(
@@ -567,7 +567,7 @@ class SecuritySbomChartsTests(unittest.TestCase):
             if d.get("kind") == "Application"
         }
         self.assertIn("security-observability", auto_names)
-        self.assertNotIn("dependency-track", auto_names)
+        self.assertIn("dependency-track", auto_names)
         self.assertNotIn("trivy-operator", auto_names)
         self.assertNotIn("tetragon", auto_names)
 
