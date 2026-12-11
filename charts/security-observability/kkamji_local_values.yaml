@@ -23,7 +23,7 @@ grafanaDashboards:
 
 # Keep gated off until kkamji-platform /security v2 backend and Rust publisher digest are ready.
 posturePublisher:
-  enabled: false
+  enabled: true
   schedule: "*/5 * * * *"
   clusterId: kkamji-lab
   platformApiUrl: https://platform.kkamji.net/api/ingest/security-posture
@@ -32,7 +32,7 @@ posturePublisher:
   httpTimeoutSecs: 15
   image:
     repository: ghcr.io/kkamji98/security-posture-publisher
-    digest: ""
+    digest: "sha256:6f3121383ed6b88866a6a461c7dc7d91fffca34e887bc6d0ec60c2dcfdbb10e7"
     pullPolicy: IfNotPresent
   externalSecret:
     enabled: true
@@ -42,7 +42,7 @@ posturePublisher:
     targetSecretName: security-posture-ingest-token
     targetSecretKey: PLATFORM_INGEST_TOKEN
   dependencyTrack:
-    enabled: false
+    enabled: true
     url: https://sbom.kkamji.net
     externalSecret:
       enabled: true

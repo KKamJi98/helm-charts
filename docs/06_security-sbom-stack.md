@@ -1,6 +1,6 @@
 ---
 title: Homelab security and SBOM stack
-updated: 2026-12-11T10:53:55+09:00
+updated: 2026-12-11T10:56:22+09:00
 type: architecture
 status: current
 ---
@@ -9,7 +9,7 @@ status: current
 
 ## Architecture summary
 
-This is the target architecture for the `kkamji-lab` SBOM testbed. Stages 1 and 2a are enabled in GitOps. Custom runtime components use Rust.
+This is the target architecture for the `kkamji-lab` SBOM testbed. Stages 1 through 4 are enabled in GitOps. Custom runtime components use Rust.
 
 - **Tier 1 - Central SBOM ledger (`charts/dependency-track`)**: OWASP Dependency-Track v5 (`5.2.3`, upstream Helm chart `2.11.0`, digest-pinned GHCR images) backed by a dedicated CloudNativePG PostgreSQL 18.4 instance (`dependency-track-db`, `20Gi` `local-path`, `pg_trgm` extension) in the `security` namespace. The platform release workflow generates CycloneDX SBOMs with Syft after promotion. Once enabled, the upload job sends them to `https://sbom.kkamji.net` (Envoy Gateway `envoy-gateway-system/kkamji`, listener `https`, `/api` -> `dependency-track-api-server:8080`, `/` -> `dependency-track-frontend:8080`).
 - **Tier 2 - Runtime cluster verification (`charts/trivy-operator`, `charts/tetragon`)**:
@@ -66,7 +66,7 @@ The Loki monitor excludes Services labeled `prometheus.io/service-monitor: "fals
 2. **Stage 2a (Central SBOM Ledger - Dependency-Track v5 + CNPG):** Dependency-Track is enabled independently of the runtime scanners. Bootstrap starts without HTTPRoute: pass `dependency-track.httpRoute.enabled=false` before initialization, provision the DB and KEK SSM SecureStrings, and verify CNPG, `pg_trgm`, API and Prometheus scraping. The bootstrap policy allows only Prometheus TCP 9000. The production profile enables `sbom.kkamji.net` after the admin password is rotated and an ordinary pod is verified unable to reach the API or frontend. Only this Envoy Gateway may reach TCP 8080. ExternalDNS publishes the route; its `upsert-only` policy can leave DNS on route removal. To close access, revert the route and its paired network allow rule before any DNS cleanup. Retain CNPG, PVCs, and saved credentials. The DT Application ignores only Kubernetes-defaulted empty groups on Service backends for its named HTTPRoute; destinations and ports still participate in drift detection.
 3. **Stage 2b (Runtime CVE/Config Layer):** The automation profile enables the runtime-only `trivy-operator`. Verify `trivy-server` StatefulSet Ready, `trivy.mode: ClientServer`, `OPERATOR_SBOM_GENERATION_ENABLED=false` (no `SbomReport` objects generated), and `trivy_image_vulnerabilities` metrics.
 4. **Stage 3 (Runtime SIEM):** The automation profile enables `tetragon` in audit-only mode. Verify 2 DaemonSet pods (`k8s-w1`, `k8s-w2`; 0 on `k8s-m1`) and JSON logs in Loki (`{namespace="security", container="export-stdout"}`).
-5. **Stage 4 (Rust Posture Publisher + Platform Hub v2):** Publish `ghcr.io/kkamji98/security-posture-publisher` via `workflow_dispatch` (`publish: true`), pin its immutable `sha256` digest in `charts/security-observability/kkamji_local_values.yaml`, verify pull access to that exact digest, and set `posturePublisher.image.pullSecretName` to an existing namespace-scoped GHCR credential if the package is private, provision `/kkamji/security/dependency-track/posture-api-key`, deploy `kkamji-platform` V45 (`schemaVersion: 2`), and enable `posturePublisher.enabled: true` + `posturePublisher.dependencyTrack.enabled: true`.
+5. **Stage 4 (Rust Posture Publisher + Platform Hub v2):** The publisher uses a published immutable GHCR digest verified with an anonymous amd64 pull and self-test. External Secrets syncs the existing platform ingest token and the dedicated DT `VIEW_PORTFOLIO` key. Both the publisher and DT enrichment are enabled; verify a scheduled v2 snapshot lands in the V45 backend. Roll back by setting `posturePublisher.enabled: false` without removing stored credentials.
 6. **Stage 5 (CI Syft CycloneDX Upload):** Configure the Dependency-Track GitHub Actions OIDC provider `github-actions` and service account `kkamji-platform-ci` (only `BOM_UPLOAD` and `PROJECT_CREATION_UPLOAD`). Bind the account to the platform repository, `refs/heads/main`, and the release SBOM workflow identity; validate a wrong ref is refused. In `KKamJi98/kkamji-platform`, set `DEPENDENCY_TRACK_UPLOAD=true` only after that check. Verify ingestion and analysis of one promoted image digest. No long-lived CI upload key is needed.
 
 Disable CI upload by clearing the repository variable and deny the workload identity binding if immediate revocation is required. Revert the specific GitOps flag for other stages after previewing the prune set. The CNPG `Cluster` has `Prune=false,Delete=false`; ExternalSecret targets are orphaned and retained. Do not assume those safeguards protect every PVC. Back up or explicitly preserve local file storage before removing the Application. The single CNPG instance and its `local-path` volume are not highly available or backed up by this profile. Audit-only `TracingPolicy` performs no `SIGKILL` enforcement.

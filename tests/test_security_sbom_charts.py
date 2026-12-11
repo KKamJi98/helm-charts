@@ -367,6 +367,8 @@ class SecuritySbomChartsTests(unittest.TestCase):
                 "1.36.1",
                 "-f",
                 str(values),
+                "--set",
+                "posturePublisher.enabled=false",
             ]
         )
         self.assertIn("kind: ServiceMonitor", rendered)
@@ -389,7 +391,7 @@ class SecuritySbomChartsTests(unittest.TestCase):
         self.assertIn("EnvoyEdge4xxSpike", rendered)
         self.assertIn('grafana_dashboard: "1"', rendered)
         self.assertIn('grafana_folder: "Security"', rendered)
-        # Posture publisher must remain disabled by default until explicitly enabled.
+        # The recovery override disables the publisher without altering observability.
         self.assertNotIn("kind: CronJob", rendered)
         self.assertNotIn("kind: ExternalSecret", rendered)
 
@@ -407,6 +409,8 @@ class SecuritySbomChartsTests(unittest.TestCase):
                 str(values),
                 "--set",
                 "posturePublisher.enabled=true",
+                "--set-string",
+                "posturePublisher.image.digest=",
             ]
         )
         self.assertIn("sha256", err_digest.lower())
@@ -475,6 +479,15 @@ class SecuritySbomChartsTests(unittest.TestCase):
             env_map["DEPENDENCY_TRACK_API_KEY"]["valueFrom"]["secretKeyRef"]["name"],
             "security-posture-dt-api-key",
         )
+
+        live = parse_yaml_docs(run_helm([
+            "template", "security-observability", str(chart), "-n", "security", "-f", str(values),
+        ]))
+        active = next(d for d in live if d.get("kind") == "CronJob")
+        live_pod = active["spec"]["jobTemplate"]["spec"]["template"]["spec"]
+        self.assertNotIn("imagePullSecrets", live_pod)
+        self.assertRegex(live_pod["containers"][0]["image"], r"^ghcr\.io/kkamji98/security-posture-publisher@sha256:[0-9a-f]{64}$")
+        self.assertTrue(any(e["name"] == "DEPENDENCY_TRACK_API_KEY" for e in live_pod["containers"][0]["env"]))
 
     def test_rust_posture_publisher_image_contract(self):
         img_dir = ROOT / "images/security-posture-publisher"
