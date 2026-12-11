@@ -1,6 +1,6 @@
 ---
 title: Staged Keycloak consumer SSO
-updated: 2026-12-06
+updated: 2026-12-12T01:13:00+09:00
 type: architecture
 status: current
 ---
@@ -404,7 +404,7 @@ are not live log-redaction proof.
 
 ### Four native Gateway edge UIs
 
-- Hubble: `charts/cilium`, `keycloakSSO.mode=legacy|canary|only`.
+- Hubble: `charts/cilium`, `keycloakSSO.mode=legacy|canary|only`. The `v0.13.7` frontend and backend image pins do not change SSO, routes, or Cilium datapath components.
 - Hindsight UI: `charts/hindsight`, same switch; `exposure.enabled=false` stays off.
 - Prometheus/Alertmanager: `charts/kube-prometheus-stack`, independent
   `keycloakSSO.prometheus.mode` and `keycloakSSO.alertmanager.mode` switches.
