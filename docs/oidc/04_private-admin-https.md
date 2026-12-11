@@ -1,6 +1,6 @@
 ---
 title: Private Keycloak admin HTTPS candidate
-updated: 2026-12-11T10:45:11+09:00
+updated: 2026-12-11T10:53:55+09:00
 type: runbook
 status: current
 ---
@@ -160,4 +160,4 @@ The 2026-11-22 hindsight-dot retirement disables `hindsight-dot-staging`, so the
 
 The 2026-11-22 Stage 1 security-observability activation adds `security-observability` (`trivy-operator` and `tetragon` remain `enabled: false`), bringing the automation-root snapshot from 9 to 10 Application objects while keeping the 9 existing automation Applications, Keycloak management/personal roots, and security assertions unchanged.
 
-The internal Dependency-Track activation adds only `dependency-track` to the current automation root (9 to 10 objects). Removing that one object reproduces the previous digest. Keycloak roots and admission assertions are unchanged. The Trivy activation brings the automation root to 11 objects. The only other delta is the DT Application's named route comparison for the Service backend default group. Removing those two deliberate changes restores the earlier 10-object digest.
+The internal Dependency-Track activation adds only `dependency-track` to the current automation root (9 to 10 objects). Removing that one object reproduces the previous digest. Keycloak roots and admission assertions are unchanged. The Trivy activation brings the automation root to 11 objects. The only other delta is the DT Application's named route comparison for the Service backend default group. Removing those two deliberate changes restores the earlier 10-object digest. The Tetragon addition brings the automation root to 12 objects; removing that single object restores the 11-object fingerprint.
