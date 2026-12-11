@@ -1,6 +1,6 @@
 ---
 title: Homelab Kubernetes resource and non-HA optimization
-updated: 2026-11-29T00:55:00+09:00
+updated: 2026-12-12T01:04:00+09:00
 type: runbook
 status: current
 ---
@@ -62,7 +62,7 @@ All changes below are verified with Helm `v4.2.1+gd591a19`, preserve all securit
 | `argocd` server / redis / notif | max 142Mi / 39Mi / 136Mi | `10m/64Mi` each | `5m/64Mi` (256Mi), `5m/48Mi` (128Mi), `5m/128Mi` (256Mi) | -15m CPU, honest notif req + OOM limits |
 | `istio-base` + `istio-istiod` (Ambient 1.31.4) | 3.5m / 4.2m, 145.7Mi / 148.1Mi | 1.28.2 (EOL), `500m/256Mi`, HPA 1-5, sidecar mode | 1.31.4 (K8s 1.37), `profile: ambient`, `10m/160Mi`, lim `320Mi`, `autoscaleEnabled: false` | -490m / -96Mi req, removes idle HPA, upgrades EOL 1.28.2 -> 1.31.4 Ambient |
 | `istio-cni` + `istio-ztunnel` (Ambient 1.31.4) | New worker-only DaemonSets | Not deployed (sidecar mode) | `istio-cni`: `10m/32Mi` (lim `128Mi`), `ztunnel`: `10m/48Mi` (lim `192Mi`), worker-only (`tolerations: []`, control-plane excluded) | Enables sidecarless L4 mTLS on `k8s-w1`/`k8s-w2` with 0 bytes on `k8s-m1` (+40m / +160Mi req total across 2 workers) |
-| `metrics-server` | 4.7m / 5.5m, 84.2Mi / 84.6Mi | `100m/200Mi`, no lim | `10m/96Mi`, lim `192Mi` | -90m / -104Mi req |
+| `metrics-server` | 4.7m / 5.5m, 84.2Mi / 84.6Mi | `100m/200Mi`, no lim | `10m/96Mi`, lim `192Mi` | -90m / -104Mi req; `v0.9.1` image pinned for the Critical vulnerability patch |
 | `loki` (binary / rules / gw) | max 506Mi / 105Mi / 15Mi | `20m/640Mi`, `10m/128Mi`, `10m/32Mi` | `15m/480Mi` (896Mi), `5m/112Mi` (192Mi), `5m/24Mi` (64Mi) | -15m / -184Mi req, keeps 168h retention |
 | `alloy` (2 workers) | max 14.3m / 294.5Mi, rel 41.5Mi | `10m/320Mi` + `10m/50Mi`, reporting on | `10m/288Mi` (512Mi) + `5m/48Mi` (96Mi), `enableReporting: false` | -10m / -68Mi req across 2 workers |
 | `hindsight` api | 75.4m / 153.6m, 2001Mi / 2063Mi | `1000m/2Gi`, lim `2/6Gi` | `150m/2Gi`, lim `2/4Gi` | -850m CPU req, -2Gi Mem lim (keeps 2Gi req) |
