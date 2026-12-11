@@ -99,7 +99,7 @@ class SecuritySbomChartsTests(unittest.TestCase):
         self.assertNotIn("operator: Exists", default_rendered)
         assert_no_duplicate_env_names(self, default_docs)
 
-        # Bootstrap stays internal; explicitly enable the route only for the post-bootstrap profile.
+        # The bootstrap override disables public routing without changing the production profile.
         run_helm(["lint", str(chart), "-f", str(values)])
         rendered = run_helm(
             [
@@ -113,6 +113,8 @@ class SecuritySbomChartsTests(unittest.TestCase):
                 "--skip-tests",
                 "-f",
                 str(values),
+                "--set",
+                "dependency-track.httpRoute.enabled=false",
             ]
         )
         self.assertNotIn("operator: Exists", rendered)
@@ -128,7 +130,7 @@ class SecuritySbomChartsTests(unittest.TestCase):
         self.assertEqual([r["ports"][0]["port"] for r in policy["spec"]["ingress"]], [9000])
         routed = parse_yaml_docs(run_helm([
             "template", "dependency-track", str(chart), "-n", "security",
-            "-f", str(values), "--set", "dependency-track.httpRoute.enabled=true",
+            "-f", str(values),
         ]))
         allowed = next(d for d in routed if d.get("kind") == "NetworkPolicy")["spec"]["ingress"][1]
         self.assertEqual(allowed["ports"], [{"protocol": "TCP", "port": 8080}])
