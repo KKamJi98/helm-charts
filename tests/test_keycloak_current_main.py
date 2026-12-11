@@ -105,6 +105,25 @@ class CurrentMainTests(unittest.TestCase):
                 args = [prep.HELM, 'template', chart, str(path), '-n', namespace, '--skip-tests',
                         '--kube-version', '1.36.1', '-f', str(path / 'kkamji_local_values.yaml')]
                 objects = prep.documents(prep.helm_command(args))
+                if chart == 'cilium':
+                    # Verify the two approved image changes before comparing the full
+                    # chart with the unchanged baseline, including network and SSO.
+                    ui = objects[('apps/v1', 'Deployment', 'kube-system', 'hubble-ui')]
+                    containers = ui['spec']['template']['spec']['containers']
+                    images = {
+                        'frontend': ('quay.io/cilium/hubble-ui',
+                                     '1773bca237e3fc3d922b50f6d0e40ef17f8eca3fe5cd1abc6620eef88a640346',
+                                     '661d5de7050182d495c6497ff0b007a7a1e379648e60830dd68c4d78ae21761d'),
+                        'backend': ('quay.io/cilium/hubble-ui-backend',
+                                    'e47a10fb74ee01ac6230895dafb2f180558fbfc4ff3cc0409e767ee995525b0f',
+                                    'db1454e45dc39ca41fbf7cad31eec95d99e5b9949c39daaad0fa81ef29d56953'),
+                    }
+                    self.assertEqual(len(containers), len(images))
+                    self.assertEqual({c['name'] for c in containers}, images.keys())
+                    for container in containers:
+                        repo, patched, original = images[container['name']]
+                        self.assertEqual(container['image'], f'{repo}:v0.13.7@sha256:{patched}')
+                        container['image'] = f'{repo}:v0.13.3@sha256:{original}'
                 oracle = (MONITORING_JOB_FAILED_ORACLE['local'] if chart == 'kube-prometheus-stack'
                           else ORACLE['local'][chart])
                 self.assertEqual(len(objects), oracle['count'])
