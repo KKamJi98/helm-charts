@@ -46,6 +46,18 @@ spec:
   {{- end }}
   monitoring:
     enablePodMonitor: false
+  {{- if eq .Values.database.backup.phase "active" }}
+  backup:
+    retentionPolicy: 30d
+    barmanObjectStore:
+      destinationPath: s3://kkamji-dependency-track-pg-backup/dependency-track
+      s3Credentials:
+        accessKeyId: {name: dependency-track-backup-s3, key: ACCESS_KEY_ID}
+        secretAccessKey: {name: dependency-track-backup-s3, key: ACCESS_SECRET_KEY}
+        region: {name: dependency-track-backup-s3, key: AWS_REGION}
+      wal: {compression: gzip, encryption: AES256}
+      data: {compression: gzip, encryption: AES256}
+  {{- end }}
 {{- if .Values.database.monitoring.enabled }}
 ---
 apiVersion: monitoring.coreos.com/v1
