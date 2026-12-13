@@ -389,6 +389,20 @@ class SecuritySbomChartsTests(unittest.TestCase):
         )
         self.assertIn("kind: PrometheusRule", rendered)
         self.assertIn("TrivyCriticalVulnerabilityDetected", rendered)
+        rules = next(d for d in yaml.safe_load_all(rendered) if d and d["kind"] == "PrometheusRule")
+        alerts = {r["alert"]: r for g in rules["spec"]["groups"] for r in g["rules"]}
+        exposed = alerts["TrivyExposedSecretDetected"]
+        self.assertEqual(exposed["for"], "5m")
+        self.assertIn(
+            'image_digest=~"sha256:('
+            '42708a75345b7a48fdd9257b071830783a97fd228529196b6313187a7198e185|'
+            '12865265f2a0f5bb63c3acd644bc8dc6c3bdf688e7c8a6cf77978d69bfbfca28)"',
+            exposed["expr"],
+        )
+        self.assertIn('secret_target="/etc/ssl/private/ssl-cert-snakeoil.key"', exposed["expr"])
+        self.assertIn('secret_title="Asymmetric Private Key"', exposed["expr"])
+        self.assertIn('trivy_image_exposedsecrets == 1', exposed["expr"])
+        self.assertIn('{{ $value | printf "%.0f" }}', exposed["annotations"]["description"])
         self.assertIn("DependencyTrackScrapeDown", rendered)
         self.assertIn("DependencyTrackWorkflowFailures", rendered)
         self.assertIn("HubbleHighDropRate", rendered)

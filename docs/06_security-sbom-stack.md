@@ -1,6 +1,6 @@
 ---
 title: Homelab security and SBOM stack
-updated: 2026-12-11T21:29:39+09:00
+updated: 2026-12-13T17:25:55+09:00
 type: architecture
 status: current
 ---
@@ -54,7 +54,7 @@ All stateful credentials use `external-secrets.io/v1` (`ClusterSecretStore/param
 
 ## Exposed-secret alert exception
 
-Trivy retains the scan report and summary for all findings. The critical alert exempts a report and severity only when its summary and complete detail each show exactly one matching `private-key` finding at `/etc/ssl/private/ssl-cert-snakeoil.key` for the verified `ghcr.io/cloudnative-pg/postgresql` digest `sha256:42708a75345b7a48fdd9257b071830783a97fd228529196b6313187a7198e185`. Live PostgreSQL TLS handshakes showed separate CNPG server certificates, not the image's default fixture key. An unexpected detail can trigger on its own. Missing or inconsistent data, duplicate details, another finding in the same image, and a new digest do not qualify for the exception. Reverify the exception when the image changes; do not disable the scanner. The vulnerability alert is unchanged.
+Trivy retains the scan report and summary for all findings. The critical alert exempts a report and severity only when its summary and complete detail each show exactly one matching `private-key` finding at `/etc/ssl/private/ssl-cert-snakeoil.key` for the verified `ghcr.io/cloudnative-pg/postgresql` images `18.4-system-trixie` (`sha256:42708a75345b7a48fdd9257b071830783a97fd228529196b6313187a7198e185`) and `18.7-system-trixie` (`sha256:12865265f2a0f5bb63c3acd644bc8dc6c3bdf688e7c8a6cf77978d69bfbfca28`). Each of the four PostgreSQL services presented its own CNPG server certificate. In each database Pod the server certificate public key differed from the packaged snakeoil certificate public key. An unexpected detail can trigger on its own. Missing or inconsistent data, duplicate details, another finding in the same image, and a new digest do not qualify for the exception. Reverify the exception when the image changes; do not disable the scanner. The vulnerability alert is unchanged.
 
 ## Hubble metrics discovery fix
 
