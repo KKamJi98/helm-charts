@@ -1,6 +1,6 @@
 ---
 title: Job failure alert recovery exception
-updated: 2026-12-12T14:07:10+09:00
+updated: 2026-12-13T17:44:51+09:00
 type: runbook
 status: current
 ---
@@ -85,8 +85,10 @@ persisted. Only local monitoring whole-render counts/hashes in older regression
 checks are rebased; fixed Grafana Deployment/Pod, storage guard, crypto and
 original `main9a.json` oracles are retained. In the shared legacy-render test,
 Hubble's patched image digests are asserted separately; only those two fields are
-normalized before checking the original Cilium whole-render hash. This does not
-relax the monitoring, storage, or credential assertions.
+normalized before checking the original Cilium whole-render hash. The Argo CD
+branch likewise verifies seven exact v3.5.12 image pins before restoring the
+original references for its hash check. Neither changes the monitoring,
+storage, or credential assertions.
 
 The first historical-failure test was observed failing against the upstream rule
 before the values edit, then passing against the rendered replacement. Fixtures
