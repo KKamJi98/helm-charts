@@ -6,6 +6,8 @@ database:
   enabled: true
   name: dependency-track-db
   instances: 1
+  backup:
+    phase: disabled
   imageName: ghcr.io/cloudnative-pg/postgresql:18.4-system-trixie@sha256:42708a75345b7a48fdd9257b071830783a97fd228529196b6313187a7198e185
   enableSuperuserAccess: false
   bootstrap:

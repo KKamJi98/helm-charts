@@ -1,6 +1,6 @@
 ---
 title: Homelab security and SBOM stack
-updated: 2026-12-13T17:33:13+09:00
+updated: 2026-12-13T17:44:38+09:00
 type: architecture
 status: current
 ---
@@ -59,6 +59,17 @@ Keep Prometheus numeric formats literal during Helm rendering. Use `print` or a 
 ## Exposed-secret alert exception
 
 Trivy retains the scan report and summary for all findings. The critical alert exempts a report and severity only when its summary and complete detail each show exactly one matching `private-key` finding at `/etc/ssl/private/ssl-cert-snakeoil.key` for the verified `ghcr.io/cloudnative-pg/postgresql` images `18.4-system-trixie` (`sha256:42708a75345b7a48fdd9257b071830783a97fd228529196b6313187a7198e185`) and `18.7-system-trixie` (`sha256:12865265f2a0f5bb63c3acd644bc8dc6c3bdf688e7c8a6cf77978d69bfbfca28`). Each of the four PostgreSQL services presented its own CNPG server certificate. In each database Pod the server certificate public key differed from the packaged snakeoil certificate public key. An unexpected detail can trigger on its own. Missing or inconsistent data, duplicate details, another finding in the same image, and a new digest do not qualify for the exception. Reverify the exception when the image changes; do not disable the scanner. The vulnerability alert is unchanged.
+
+## Dependency-Track database recovery gate (prepared, not enabled)
+
+`database.backup.phase` defaults to `disabled`. The original database template has no backup stanza. Prune protection, a Bound local-path PVC and a healthy instance do not establish recoverability. Keep PostgreSQL on the current image until backup and isolated restore are proven. This profile targets the installed CNPG 1.30 in-tree Barman support, not a plugin migration.
+
+1. Before changing phase, verify the proposed private bucket `kkamji-dependency-track-pg-backup` in `ap-northeast-2`, versioning, public access block, TLS and SSE-S3. Reserve `dependency-track/` only. Verify the Barman server directory `dependency-track/dependency-track-db/` is unused. Do not share another application's writer, access key or WAL archive. Check storage headroom, egress and WAL archive failure handling.
+2. Require a dedicated prefix-scoped writer and a SecureString JSON at `/kkamji/security/dependency-track/backup-s3` with `access_key_id` and `secret_access_key`. Verify the existing ESO reader can read only the required additional parameter and decrypt it if necessary. Do not grant S3 access to ESO. These resources and grants are prerequisites, not created by this chart.
+3. Set `credentials` in the local values only after approval. Verify the `parameter-store` ExternalSecret is Ready and `dependency-track-backup-s3` is available without reading values. `Orphan` and `Retain` preserve the target when the ExternalSecret is removed. This stage must not change the Cluster.
+4. Set `active` only after review. Verify continuous WAL archiving, the first completed base backup and its matching catalog entry. The daily schedule is 18:30 UTC, not immediate. The 30-day recovery window permits Barman retention cleanup inside this dedicated archive. Require separate approval for retention and its scoped delete permission. Do not expire live WAL by bucket age.
+5. Restore a verified backup ID to a new isolated namespace, Cluster and PVC with the same image, `bootstrap.recovery`, `targetImmediate: true`, source `serverName: dependency-track-db` and read-only archive access. Never set a backup destination on the clone. Deny application traffic and external writes. Compare recovery point, schema, `pg_trgm`, project, BOM, component and exception inventories against the matching source checkpoint. Verify separate KEK recovery before any application-level acceptance. Record RPO/RTO. Do not infer PITR or application recovery from database readiness.
+6. On failure stop promotion. Before activation, revert to `disabled` without deleting retained credentials. After activation first protect WAL, catalog and PVC, investigate archive lag and plan a reviewed return to `credentials` if necessary. This stops new archiving and breaks continuous recovery coverage. Never delete or reinitialize the original Cluster, archive or drill data as a rollback.
 
 ## Hubble metrics discovery fix
 

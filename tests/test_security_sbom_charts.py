@@ -70,6 +70,68 @@ def assert_no_duplicate_env_names(testcase, docs):
 
 
 class SecuritySbomChartsTests(unittest.TestCase):
+    def test_dependency_track_backup_is_opt_in_and_isolated(self):
+        chart = ROOT / "charts/dependency-track"
+        args = ["template", "dependency-track", str(chart), "-f", str(chart / "kkamji_local_values.yaml")]
+
+        def render(phase):
+            docs = parse_yaml_docs(run_helm(args + ["-n", "security", "--set", f"database.backup.phase={phase}"]))
+            return {(d["kind"], d["metadata"]["name"]): d for d in docs}
+
+        for phase in ("credentials", "active"):
+            for setting in ("database.enabled=false", "externalSecrets.enabled=false",
+                            "database.enabled=true", "externalSecrets.enabled=true",
+                            "externalSecrets.database.targetSecretName=dependency-track-backup-s3",
+                            "externalSecrets.kek.targetSecretName=dependency-track-backup-s3"):
+                with self.subTest(phase=phase, setting=setting):
+                    invalid = args + ["-n", "security", "--set", f"database.backup.phase={phase}",
+                                      "--set-string", setting]
+                    self.assertIn("backup requires", run_helm_expect_failure(invalid))
+
+        original = render("disabled")
+        cluster = ("Cluster", "dependency-track-db")
+        secret = ("ExternalSecret", "dependency-track-backup-s3")
+        schedule = ("ScheduledBackup", "dependency-track-db-backup")
+        self.assertNotIn("backup", original[cluster]["spec"])
+        self.assertNotIn(secret, original)
+        self.assertNotIn(schedule, original)
+        prepared = render("credentials")
+        es = prepared.pop(secret, None)
+        self.assertIsNotNone(es)
+        self.assertEqual(prepared, original)
+        self.assertEqual(es["metadata"]["annotations"]["argocd.argoproj.io/sync-wave"], "-2")
+        spec = es["spec"]
+        self.assertEqual(spec["secretStoreRef"], {"name": "parameter-store", "kind": "ClusterSecretStore"})
+        self.assertEqual(spec["target"]["creationPolicy"], "Orphan")
+        self.assertEqual(spec["target"]["deletionPolicy"], "Retain")
+        self.assertEqual(spec["target"]["name"], secret[1])
+        self.assertEqual(spec["target"]["template"]["data"], {"AWS_REGION": "ap-northeast-2"})
+        self.assertEqual(spec["target"]["template"]["mergePolicy"], "Merge")
+        self.assertEqual({d["remoteRef"]["key"] for d in spec["data"]}, {"/kkamji/security/dependency-track/backup-s3"})
+        self.assertEqual({d["secretKey"]: d["remoteRef"]["property"] for d in spec["data"]},
+                         {"ACCESS_KEY_ID": "access_key_id", "ACCESS_SECRET_KEY": "secret_access_key"})
+        active = render("active")
+        self.assertEqual(active.pop(secret), es)
+        job = active.pop(schedule)["spec"]
+        self.assertEqual(job["cluster"], {"name": cluster[1]})
+        self.assertEqual(job["method"], "barmanObjectStore")
+        self.assertEqual(job["schedule"], "0 30 18 * * *")
+        self.assertIs(job["immediate"], False)
+        backup = active[cluster]["spec"].pop("backup")
+        self.assertEqual(active, original)
+        self.assertEqual(backup["retentionPolicy"], "30d")
+        store = backup["barmanObjectStore"]
+        self.assertEqual(store["destinationPath"], "s3://kkamji-dependency-track-pg-backup/dependency-track")
+        for field, key in (("accessKeyId", "ACCESS_KEY_ID"), ("secretAccessKey", "ACCESS_SECRET_KEY"), ("region", "AWS_REGION")):
+            self.assertEqual(store["s3Credentials"][field], {"name": secret[1], "key": key})
+        for field in ("wal", "data"):
+            self.assertEqual(store[field], {"encryption": "AES256", "compression": "gzip"})
+        for ns, override in [("other", ""), ("security", ",database.enabled=false"),
+                             ("security", ",externalSecrets.enabled=false"), ("security", ",database.name=postgres"),
+                             ("security", ",externalSecrets.secretStoreRef.name=other")]:
+            self.assertIn("backup requires", run_helm_expect_failure(args + ["-n", ns, "--set", "database.backup.phase=active" + override]))
+        self.assertIn("invalid backup phase", run_helm_expect_failure(args + ["-n", "security", "--set", "database.backup.phase=typo"]))
+
     def test_dependency_track_v5_vendored_checksum_and_profiles(self):
         chart = ROOT / "charts/dependency-track"
         values = chart / "kkamji_local_values.yaml"
