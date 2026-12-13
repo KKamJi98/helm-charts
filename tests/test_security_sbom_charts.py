@@ -391,6 +391,16 @@ class SecuritySbomChartsTests(unittest.TestCase):
         self.assertIn("TrivyCriticalVulnerabilityDetected", rendered)
         rules = next(d for d in yaml.safe_load_all(rendered) if d and d["kind"] == "PrometheusRule")
         alerts = {r["alert"]: r for g in rules["spec"]["groups"] for r in g["rules"]}
+        for fmt, names in {
+            "%.0f": ("TrivyCriticalVulnerabilityDetected", "DependencyTrackWorkflowFailures",
+                     "TetragonEnforcementSigkill"),
+            "%.1f": ("HubbleHighDropRate", "HubbleDnsNxdomainSpike", "EnvoyEdge4xxSpike", "EnvoyEdge5xxSpike"),
+            "%.2f": ("TetragonHighEventErrorRate",),
+        }.items():
+            for name in names:
+                description = alerts[name]["annotations"]["description"]
+                self.assertIn('{{ $value | printf "' + fmt + '" }}', description, name)
+                self.assertNotIn("%!", description, name)
         exposed = alerts["TrivyExposedSecretDetected"]
         self.assertEqual(exposed["for"], "5m")
         self.assertIn(
