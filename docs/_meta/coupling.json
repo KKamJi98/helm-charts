@@ -121,6 +121,7 @@
     "charts/argo-applications/security_local_values.yaml",
     "images/security-posture-publisher/**",
     "tests/test_security_sbom_charts.py",
+    "tests/test_trivy_alert_rules.py",
     ".github/workflows/build-security-posture-publisher.yml",
     ".github/workflows/security-sbom-lint.yml"
   ],

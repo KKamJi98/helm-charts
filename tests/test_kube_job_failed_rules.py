@@ -109,13 +109,66 @@ class KubeJobFailedRules(unittest.TestCase):
             path.write_text(yaml.safe_dump({"groups": groups}))
             print(command([PROMTOOL, "check", "rules", str(path)]).strip())
 
+    def publisher_churn(self):
+        chart = ROOT / "charts/security-observability"
+        body = command([HELM, "template", "security-observability", str(chart), "-n", "security",
+                        "-f", str(chart / "kkamji_local_values.yaml")])
+        cron, = [o for o in yaml.safe_load_all(body) if o and o["kind"] == "CronJob"]
+        spec = cron["spec"]
+        self.assertEqual(spec["schedule"], "*/5 * * * *")
+        self.assertEqual(spec["concurrencyPolicy"], "Forbid")
+        self.assertNotIn("ttlSecondsAfterFinished", spec["jobTemplate"]["spec"])
+        owner = cron["metadata"]["name"]
+        labels = 'job="kube-state-metrics",namespace="security"'
+        samples = [{"series": f'kube_cronjob_status_last_successful_time{{{labels},cronjob="{owner}"}}',
+                    "values": "50+0x29 2000"}]
+        alerts = []
+        for start in range(0, 30, 5):
+            job = f"{owner}-{start}"
+            end = start + spec["failedJobsHistoryLimit"] * 5
+            for metric, extra, value in [
+                ("kube_job_failed", ',condition="true"', 1),
+                ("kube_job_status_start_time", "", 100 + start * 60),
+                ("kube_job_owner", f',owner_kind="CronJob",owner_name="{owner}",owner_is_controller="true"', 1),
+            ]:
+                points = ["_"] * start + [str(value)] * (min(end, 31) - start)
+                if end < 30:  # The success at 30m does not evict another failed Job.
+                    points.append("stale")
+                samples.append({"series": f'{metric}{{{labels},job_name="{job}"{extra}}}',
+                                "values": " ".join(points)})
+        for minute in (14, 15, 20, 25, 29, 30):
+            expected = []
+            if 15 <= minute < 30:
+                for start in range(0, minute - 14, 5):
+                    if start + 25 <= minute:
+                        continue
+                    job = f"{owner}-{start}"
+                    expected.append({"exp_labels": {"job": "kube-state-metrics", "namespace": "security",
+                                                   "job_name": job, "condition": "true", "severity": "warning"},
+                                     "exp_annotations": {
+                                         "summary": "Job failed to complete.",
+                                         "description": f"Job security/{job} failed to complete. Removing failed job "
+                                                        "after investigation should clear this alert on cluster .",
+                                         "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubejobfailed"}})
+            alerts.append({"alertname": "KubeJobFailed", "eval_time": f"{minute}m", "exp_alerts": expected})
+        return {"name": "publisher: six failures with history eviction then recovery", "interval": "1m",
+                "input_series": samples, "alert_rule_test": alerts,
+                "promql_expr_test": [{"expr": f"count(kube_job_failed{{{labels}}})", "eval_time": "30m",
+                                     "exp_samples": [{"labels": "{}", "value": 5}]}]}
+
     def test_promtool_lifecycle(self):
         with tempfile.TemporaryDirectory(prefix="kube-job-failed-") as tmp:
             tmp = Path(tmp)
             rule_path = tmp / "rules.yaml"
             rule_path.write_text(yaml.safe_dump({"groups": [{"name": "rendered-job-failed",
                                                             "rules": self.rules}]}))
-            fixture = yaml.safe_load((ROOT / "tests/prometheus/kube-job-failed.test.yaml").read_text())
+            source = (ROOT / "tests/prometheus/kube-job-failed.test.yaml").read_text()
+            fixture = yaml.safe_load(source)
+            publisher = source.replace("real-life-rpg-scheduler", "security-observability-posture-publisher")
+            for case in yaml.safe_load(publisher.replace("real-life-rpg", "security"))["tests"]:
+                case["name"] = "publisher: " + case["name"]
+                fixture["tests"].append(case)
+            fixture["tests"].append(self.publisher_churn())
             fixture["rule_files"] = [str(rule_path)]
             fixture_path = tmp / "test.yaml"
             fixture_path.write_text(yaml.safe_dump(fixture))

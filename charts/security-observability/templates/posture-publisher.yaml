@@ -68,7 +68,7 @@ spec:
   schedule: {{ .Values.posturePublisher.schedule | quote }}
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 1
-  failedJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 5
   jobTemplate:
     spec:
       backoffLimit: 1

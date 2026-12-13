@@ -19,8 +19,8 @@ import test_grafana_pvc_preparation as prep
 ARGO_GOLDENS = {
     False: (132, "06d9dbd91278b3e4d92727b1a1ced777f4556ea413ab531e6acec35f6309f9cd",
             "8c94924add936fe5fe34b8fb0cc01917a9fb96fbad76bcfdf786c355f436451a"),
-    True: (141, "e5d54dd4fd0eed49ae5492958cdd4baf63f6621af853dde826e6f7aed3873c56",
-           "23e483ef5394c0a9cc52102582b8b3f752c617f46ce78e4847d2551d1a54e8b9"),
+    True: (141, "7d801e02aa9f4ea160274384c60a4ca2df73538e113dc5b66f5be27f0254cad0",
+           "9dbcfb0a4ce7058bd5a341af523e7a3de6b74554867e0ae15efff37f4acfca53"),
 }
 CLAIM = '{{ include "grafana.fullname" . }}'
 ACTIVE_STORAGE = {"name": "storage", "persistentVolumeClaim": {"claimName": "kube-prometheus-stack-grafana"}}
