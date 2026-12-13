@@ -123,6 +123,23 @@ GOLDENS = {
 GRAFANA_KEY = ("apps/v1", "Deployment", "monitoring", "kube-prometheus-stack-grafana")
 
 
+def revert_verified_sidecars(case, deployment, raw=None):
+    """Invert only the local image pins before checking the original immutable oracles."""
+    original = "quay.io/kiwigrid/k8s-sidecar:2.14.1"
+    patched = ("quay.io/kiwigrid/k8s-sidecar:2.14.3@sha256:"
+               "52d311dcedd587421a236c4d6c621f05614c40a51386e955e0699dca97ec0880")
+    names = {"grafana-sc-dashboard", "grafana-sc-datasources"}
+    containers = deployment["spec"]["template"]["spec"]["containers"]
+    sidecars = [c for c in containers if c["name"] in names]
+    case.assertCountEqual([c["name"] for c in sidecars], names)
+    for container in sidecars:
+        case.assertEqual(container["image"], patched)
+        container["image"] = original
+    if raw is not None:
+        case.assertEqual(raw[GRAFANA_KEY].count(patched), 2)
+        raw[GRAFANA_KEY] = raw[GRAFANA_KEY].replace(patched, original, 2)
+
+
 def raw_documents(result):
     objects = documents(result)
     raw = {}
@@ -144,6 +161,8 @@ def assert_preserved(case, result, local, enabled):
         raw.pop(PVC_KEY)
     else:
         case.assertNotIn(PVC_KEY, objects.keys())
+    if local:
+        revert_verified_sidecars(case, objects[GRAFANA_KEY], raw)
     count, spec_hash, raw_hash, deployment_hash, pod_hash = GOLDENS[local]
     case.assertEqual(len(objects), count)
     # Fixed whole-object oracle, not selected-field or mutable-values equality.

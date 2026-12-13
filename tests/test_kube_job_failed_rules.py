@@ -10,6 +10,8 @@ import unittest
 
 import yaml
 
+import test_grafana_pvc_preparation as prep
+
 ROOT = Path(__file__).resolve().parents[1]
 CHART = ROOT / "charts/kube-prometheus-stack"
 HELM = os.environ.get("HELM_BIN", "helm")
@@ -81,6 +83,7 @@ class KubeJobFailedRules(unittest.TestCase):
                          {k: v for k, v in upstream[0].items() if k != "expr"})
         before = object_map(baseline)
         after = object_map(copy.deepcopy(self.objects))
+        prep.revert_verified_sidecars(self, after[prep.GRAFANA_KEY])
         extra = ("monitoring.coreos.com/v1", "PrometheusRule", "monitoring",
                  "kube-prometheus-stack-kkamji-job-failed")
         self.assertEqual(set(after) - set(before), {extra})
@@ -96,7 +99,7 @@ class KubeJobFailedRules(unittest.TestCase):
         for key in before:
             self.assertTrue(before[key] == after[key], f"unexpected object change: {key}")
         print(f"render contract: {len(baseline)} -> {len(self.objects)} objects; "
-              "only KubeJobFailed relocation/expression changed; vendor/pins identical")
+              "only KubeJobFailed relocation/expression and Grafana sidecar pins changed; vendor identical")
 
     def test_all_rendered_rules_parse_with_target_promtool(self):
         groups = [group for obj in self.objects if obj["kind"] == "PrometheusRule"
