@@ -19,7 +19,7 @@ spec:
             category: sbom
           annotations:
             summary: "Critical CVEs detected in kkamji-lab workloads"
-            description: "{{ printf `{{ $value | printf \"%.0f\" }}` }} Critical vulnerabilities are currently reported by Trivy Operator across cluster images."
+            description: "{{ print `{{ $value | printf \"%.0f\" }}` }} Critical vulnerabilities are currently reported by Trivy Operator across cluster images."
             dashboard_url: "https://grafana.kkamji.net/d/homelab-security-sbom"
 
         - alert: TrivyExposedSecretDetected
@@ -88,7 +88,7 @@ spec:
             category: sbom
           annotations:
             summary: "Dependency-Track v5 workflow failures detected"
-            description: "Dependency-Track reported {{ printf `{{ $value | printf \"%.0f\" }}` }} failed workflow run(s) in the last 15m; check BOM analysis or vulnerability mirror status."
+            description: "Dependency-Track reported {{ print `{{ $value | printf \"%.0f\" }}` }} failed workflow run(s) in the last 15m; check BOM analysis or vulnerability mirror status."
             dashboard_url: "https://grafana.kkamji.net/d/homelab-security-sbom"
 
     - name: homelab.security.traffic
@@ -101,7 +101,7 @@ spec:
             category: traffic
           annotations:
             summary: "Elevated Cilium Hubble packet drop rate ({{ printf `{{ $labels.reason }}` }})"
-            description: "Hubble recorded {{ printf `{{ $value | printf \"%.1f\" }}` }} drops/sec for reason {{ printf `{{ $labels.reason }}` }} over 5m."
+            description: "Hubble recorded {{ print `{{ $value | printf \"%.1f\" }}` }} drops/sec for reason {{ printf `{{ $labels.reason }}` }} over 5m."
             dashboard_url: "https://grafana.kkamji.net/d/homelab-security-traffic"
 
         - alert: HubbleDnsNxdomainSpike
@@ -112,7 +112,7 @@ spec:
             category: traffic
           annotations:
             summary: "Elevated DNS NXDOMAIN spike detected via Hubble"
-            description: "Cluster DNS NXDOMAIN response rate reached {{ printf `{{ $value | printf \"%.1f\" }}` }}/sec over 5m (possible scan, misconfig, or DGA beacon)."
+            description: "Cluster DNS NXDOMAIN response rate reached {{ print `{{ $value | printf \"%.1f\" }}` }}/sec over 5m (possible scan, misconfig, or DGA beacon)."
             dashboard_url: "https://grafana.kkamji.net/d/homelab-security-traffic"
 
         - alert: HubbleMetricsMissing
@@ -136,7 +136,7 @@ spec:
             category: siem
           annotations:
             summary: "Tetragon eBPF policy triggered SIGKILL"
-            description: "Tetragon enforced SIGKILL {{ printf `{{ $value | printf \"%.0f\" }}` }} time(s) in the last 5m. Inspect Loki runtime SIEM logs immediately."
+            description: "Tetragon enforced SIGKILL {{ print `{{ $value | printf \"%.0f\" }}` }} time(s) in the last 5m. Inspect Loki runtime SIEM logs immediately."
             dashboard_url: "https://grafana.kkamji.net/d/homelab-security-siem"
 
         - alert: TetragonHighEventErrorRate
@@ -147,7 +147,7 @@ spec:
             category: siem
           annotations:
             summary: "Tetragon event processing error rate elevated"
-            description: "Tetragon reported {{ printf `{{ $value | printf \"%.2f\" }}` }} errors/sec over 5m; check worker ring-buffer pressure."
+            description: "Tetragon reported {{ print `{{ $value | printf \"%.2f\" }}` }} errors/sec over 5m; check worker ring-buffer pressure."
             dashboard_url: "https://grafana.kkamji.net/d/homelab-security-siem"
 
     - name: homelab.security.edge
@@ -160,7 +160,7 @@ spec:
             category: edge
           annotations:
             summary: "Envoy Gateway HTTP 4xx burst detected"
-            description: "Edge Envoy Gateway is serving {{ printf `{{ $value | printf \"%.1f\" }}` }} HTTP 4xx req/s over 5m (possible brute-force or path scan)."
+            description: "Edge Envoy Gateway is serving {{ print `{{ $value | printf \"%.1f\" }}` }} HTTP 4xx req/s over 5m (possible brute-force or path scan)."
             dashboard_url: "https://grafana.kkamji.net/d/homelab-security-traffic"
 
         - alert: EnvoyEdge5xxSpike
@@ -171,6 +171,6 @@ spec:
             category: edge
           annotations:
             summary: "Envoy Gateway HTTP 5xx burst detected"
-            description: "Edge Envoy Gateway is serving {{ printf `{{ $value | printf \"%.1f\" }}` }} HTTP 5xx req/s over 5m."
+            description: "Edge Envoy Gateway is serving {{ print `{{ $value | printf \"%.1f\" }}` }} HTTP 5xx req/s over 5m."
             dashboard_url: "https://grafana.kkamji.net/d/homelab-security-traffic"
 {{- end }}

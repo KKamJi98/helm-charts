@@ -1,6 +1,6 @@
 ---
 title: Homelab security and SBOM stack
-updated: 2026-12-13T17:25:55+09:00
+updated: 2026-12-13T17:33:13+09:00
 type: architecture
 status: current
 ---
@@ -51,6 +51,10 @@ All stateful credentials use `external-secrets.io/v1` (`ClusterSecretStore/param
 - `/kkamji/security/dependency-track/kek` (`SecureString` JSON with `kek`, base64-encoded 32-byte AES key) -> `Secret/dependency-track-kek` (`Opaque`)
 - `/kkamji/personal/kkamji-platform/app/ingest-token` (`SecureString`) -> `Secret/security-posture-ingest-token` (`PLATFORM_INGEST_TOKEN`)
 - `/kkamji/security/dependency-track/posture-api-key` (`SecureString` JSON with `api_key`, DT read-only `VIEW_PORTFOLIO` team key) -> `Secret/security-posture-dt-api-key` (`DEPENDENCY_TRACK_API_KEY`)
+
+## Alert number rendering
+
+Keep Prometheus numeric formats literal during Helm rendering. Use `print` or a raw string rather than an outer `printf` so the percent sign reaches Prometheus. The expressions, thresholds and receivers are unchanged.
 
 ## Exposed-secret alert exception
 
