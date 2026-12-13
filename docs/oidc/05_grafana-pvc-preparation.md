@@ -1,6 +1,6 @@
 ---
 title: Grafana PVC preparation only
-updated: 2026-12-12T14:07:10+09:00
+updated: 2026-12-13T21:18:28+09:00
 type: runbook
 status: current
 ---
@@ -10,6 +10,10 @@ status: current
 ## Monitoring regression updates
 
 Local Grafana sidecar patch: verify both `2.14.3` image digests before restoring only those two `2.14.1` references for the original preparation hashes. The default profile is unchanged.
+
+The publisher recovery change updates only the monitoring render baseline
+for `KubeJobFailed`. The Grafana workload, storage, authentication and SSO
+settings are unchanged. See the [recovery rule](../rules/job-failure-alerts.md).
 
 2026-11-27 local candidate: [Job failure recovery exception](../rules/job-failure-alerts.md)
 relocates only `KubeJobFailed` and changes its expression. Normal local render

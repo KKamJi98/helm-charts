@@ -1,6 +1,6 @@
 ---
 title: Staged Keycloak consumer SSO
-updated: 2026-12-13T17:44:51+09:00
+updated: 2026-12-13T21:18:28+09:00
 type: architecture
 status: current
 ---
@@ -10,6 +10,10 @@ status: current
 ## Monitoring regression updates
 
 The local Grafana dashboard and datasource sidecars now pin `2.14.3` by digest. Both image references are checked before comparison with `main9a.json`; SSO gates, identity and storage inputs are unchanged.
+
+The publisher recovery change updates only the monitoring render baseline
+for `KubeJobFailed`. The Grafana workload, storage, authentication and SSO
+settings are unchanged. See the [recovery rule](../rules/job-failure-alerts.md).
 
 2026-11-27 local candidate: [Job failure recovery exception](../rules/job-failure-alerts.md)
 relocates only `KubeJobFailed` and changes its expression. Normal local render
