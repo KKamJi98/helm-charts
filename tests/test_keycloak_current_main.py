@@ -106,6 +106,19 @@ class CurrentMainTests(unittest.TestCase):
                 args = [prep.HELM, 'template', chart, str(path), '-n', namespace, '--skip-tests',
                         '--kube-version', '1.36.1', '-f', str(path / 'kkamji_local_values.yaml')]
                 objects = prep.documents(prep.helm_command(args))
+                if chart == 'argocd':
+                    # Reverse only the exact image pin; main9a still fixes every slot,
+                    # including copyutil, the Redis hook and the separate UI installer.
+                    repo = 'quay.io/argoproj/argocd'
+                    patched = f'{repo}:v3.5.12@sha256:3282bae2823f0ffb6d822c4dfcb227c485e92322a5666807729cee3a0a403e53'
+                    images = [c for obj in objects.values() if obj['kind'] in ('Deployment', 'StatefulSet', 'Job')
+                              for group in ('containers', 'initContainers')
+                              for c in obj['spec']['template']['spec'].get(group, [])
+                              if c['image'].startswith(repo + ':')]
+                    self.assertEqual(len(images), 7)
+                    for container in images:
+                        self.assertEqual(container['image'], patched)
+                        container['image'] = f'{repo}:v3.5.5'
                 if chart == 'cilium':
                     # Verify the two approved image changes before comparing the full
                     # chart with the unchanged baseline, including network and SSO.

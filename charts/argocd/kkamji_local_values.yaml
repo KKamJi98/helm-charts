@@ -44,6 +44,9 @@ argocd:
       create: false
   
   server:
+    # Pin only the Argo CD containers. global.image.tag also changes shared version labels.
+    image: &argoCDImage
+      tag: "v3.5.12@sha256:3282bae2823f0ffb6d822c4dfcb227c485e92322a5666807729cee3a0a403e53"
     replicas: 1
     resources:
       requests:
@@ -88,6 +91,9 @@ argocd:
   redis-ha:
     enabled: false
 
+  redisSecretInit:
+    image: *argoCDImage
+
   redis:
     resources:
       requests:
@@ -101,6 +107,7 @@ argocd:
     enabled: false
 
   controller:
+    image: *argoCDImage
     replicas: 1
     resources:
       requests:
@@ -110,6 +117,7 @@ argocd:
         memory: 1280Mi
 
   repoServer:
+    image: *argoCDImage
     replicas: 1
     resources:
       requests:
@@ -120,6 +128,7 @@ argocd:
 
   # Zero ApplicationSet CRs exist; scale to 0 to save idle controller RAM without removing CRD/Deployment.
   applicationSet:
+    image: *argoCDImage
     replicas: 0
     resources:
       requests:
@@ -129,6 +138,7 @@ argocd:
         memory: 192Mi
 
   notifications:
+    image: *argoCDImage
     enabled: true
     resources:
       requests:
