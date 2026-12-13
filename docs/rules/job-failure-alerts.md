@@ -1,6 +1,6 @@
 ---
 title: Job failure alert recovery exception
-updated: 2026-12-12T01:18:00+09:00
+updated: 2026-12-12T14:07:10+09:00
 type: runbook
 status: current
 ---
@@ -74,7 +74,9 @@ other workloads, exporter labels/replicas, cluster isolation, and historical
 silence beyond twelve hours. All rendered rules are also parsed together.
 
 The immutable full-chart comparison against
-`fc09262727ab1cd6e6bd9f7247166a70f8b601e2` permits exactly removal of the old
+`fc09262727ab1cd6e6bd9f7247166a70f8b601e2` first verifies the local Grafana
+dashboard and datasource sidecars against the exact `2.14.3` tag and digest.
+After reversing just those two image references, it permits only removal of the old
 `KubeJobFailed` entry and addition of the one-rule PrometheusRule. Full rendering
 with CRDs changes from 141 to 142 objects, or 131 to 132 without CRDs. Vendor
 archive, Chart.yaml, Chart.lock, all other rules, every workload, storage, Secret,

@@ -190,6 +190,30 @@ class HomelabResourceOptimizationTests(unittest.TestCase):
             },
         )
 
+    def test_alloy_digest_labels_and_selector(self):
+        docs = render_yaml("alloy", "monitoring")
+        digest = "74a1164f67d9ca7aa08e2d83cbe757bfcc1347376f89b90ac41ab1b668881ee9"
+        kinds = ("ServiceAccount", "ConfigMap", "ClusterRole", "ClusterRoleBinding", "Service", "DaemonSet")
+        self.assertCountEqual([doc["kind"] for doc in docs], kinds)
+        for doc in docs:
+            meta = doc["metadata"]
+            self.assertEqual(meta["name"], "alloy")
+            expected_ns = None if doc["kind"].startswith("ClusterRole") else "monitoring"
+            self.assertEqual(meta.get("namespace"), expected_ns)
+            self.assertEqual(meta["labels"]["app.kubernetes.io/version"], digest[:63])
+        spec = next(doc["spec"] for doc in docs if doc["kind"] == "DaemonSet")
+        self.assertEqual(spec["selector"], {"matchLabels": {
+            "app.kubernetes.io/name": "alloy", "app.kubernetes.io/instance": "alloy",
+        }})
+        self.assertCountEqual(
+            [(c["name"], c["image"]) for c in spec["template"]["spec"]["containers"]],
+            [
+                ("alloy", "docker.io/grafana/alloy@sha256:" + digest),
+                ("config-reloader", "quay.io/prometheus-operator/prometheus-config-reloader@sha256:"
+                 "cc74ddedad4ab1c49446971f6d51302ad4303d8660a2018af925c7f62c114304"),
+            ],
+        )
+
     def test_observability_and_infra_addons_have_bounded_burstable_resources(self):
         checks = [
             (

@@ -84,6 +84,7 @@ def assert_composed(case, result, chart=prep.CHART):
         case.assertEqual(env[name], {'name': name, 'valueFrom': {'secretKeyRef': {
             'name': 'grafana-keycloak-identity', 'key': prop}}})
     grafana['env'] = [e for e in grafana['env'] if e['name'] not in IDENTITY_REFS]
+    prep.revert_verified_sidecars(case, dep)
     # Only two explicit Secret refs and the config checksum may differ. Immutable
     # full Deployment hash still covers crypto inputs, sidecars, init, ownership,
     # images, resources, volumes, strategy and replicas; no mutable-baseline copy.
@@ -124,11 +125,14 @@ class CurrentMainTests(unittest.TestCase):
                         repo, patched, original = images[container['name']]
                         self.assertEqual(container['image'], f'{repo}:v0.13.7@sha256:{patched}')
                         container['image'] = f'{repo}:v0.13.3@sha256:{original}'
+                if chart == 'kube-prometheus-stack':
+                    prep.revert_verified_sidecars(self, objects[prep.GRAFANA_KEY])
                 oracle = (MONITORING_JOB_FAILED_ORACLE['local'] if chart == 'kube-prometheus-stack'
                           else ORACLE['local'][chart])
                 self.assertEqual(len(objects), oracle['count'])
                 self.assertEqual(prep.digest([objects[k] for k in sorted(objects)]), oracle['objectsSha256'])
         objects = prep.documents(prep.render(prepared=False, include_crds=True))
+        prep.revert_verified_sidecars(self, objects[prep.GRAFANA_KEY])
         self.assertEqual(len(objects), MONITORING_JOB_FAILED_ORACLE['includeCRDs']['count'])
         self.assertEqual(prep.digest([objects[k] for k in sorted(objects)]),
                          MONITORING_JOB_FAILED_ORACLE['includeCRDs']['objectsSha256'])

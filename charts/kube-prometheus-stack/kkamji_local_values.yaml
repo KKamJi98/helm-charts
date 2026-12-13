@@ -72,6 +72,9 @@ kube-prometheus-stack:
         secureJsonData:
           httpHeaderValue1: "kube-rca"
     sidecar:
+      image:
+        tag: "2.14.3"
+        sha: "52d311dcedd587421a236c4d6c621f05614c40a51386e955e0699dca97ec0880"
       dashboards:
         folderAnnotation: "grafana_folder"
         defaultFolderName: "Default Dashboard"
