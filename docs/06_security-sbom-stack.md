@@ -1,6 +1,6 @@
 ---
 title: Homelab security and SBOM stack
-updated: 2026-12-13T18:56:59+09:00
+updated: 2026-12-13T21:15:49+09:00
 type: architecture
 status: current
 ---
@@ -92,6 +92,20 @@ The Loki monitor excludes Services labeled `prometheus.io/service-monitor: "fals
 
 Disable CI upload by clearing the repository variable and deny the workload identity binding if immediate revocation is required. Revert the specific GitOps flag for other stages after previewing the prune set. The CNPG `Cluster` has `Prune=false,Delete=false`; ExternalSecret targets are orphaned and retained. Do not assume those safeguards protect every PVC. Back up or explicitly preserve local file storage before removing the Application. The single CNPG instance and its `local-path` volume are not highly available or backed up by this profile. Audit-only `TracingPolicy` performs no `SIGKILL` enforcement.
 
+## Release and alert verification
+
+The December 13 release (Actions run `49065284417`) produced three CycloneDX
+1.6 documents. Matching the exact running image versions to `PROJECT` and `BOM`
+showed imports followed by vulnerability analysis and project metrics for API
+(470 components), search (309) and web (1,282). This verifies these versions,
+not all later uploads. Check each new digest rather than the portfolio count.
+
+The publisher retains five failed Jobs so repeated failures survive the 15-minute alert delay.
+The security workflow verifies the Prometheus 3.15.0 distribution checksum
+before running the rendered Trivy and [Job failure](rules/job-failure-alerts.md)
+regression tests. Set `PROMTOOL_BIN` and `HELM_BIN` for local tests. The known
+key exception must not hide new digests, missing evidence or extra details.
+
 ## Local validation
 
 ```bash
@@ -102,6 +116,7 @@ helm lint charts/tetragon -f charts/tetragon/kkamji_local_values.yaml
 helm lint charts/security-observability -f charts/security-observability/kkamji_local_values.yaml
 helm lint charts/loki -f charts/loki/kkamji_local_values.yaml
 python3 -m unittest discover -s tests -p test_security_sbom_charts.py -v
+python3 -m unittest discover -s tests -p test_trivy_alert_rules.py -v
 (cd images/security-posture-publisher && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked && cargo run --locked -- --self-test)
 python3 docs/_meta/docs_lint.py --root . --base origin/main
 ```

@@ -215,6 +215,22 @@ kube-prometheus-stack:
                     kube_job_owner{job="kube-state-metrics", namespace="real-life-rpg", owner_kind="CronJob", owner_name="real-life-rpg-scheduler", owner_is_controller="true"} == 1
                   )
                 )
+                unless on (cluster, namespace, job_name)
+                (
+                  (
+                    max by (cluster, namespace, job_name) (
+                      kube_job_status_start_time{job="kube-state-metrics", namespace="security"} > 0
+                    )
+                    < on (cluster, namespace) group_left ()
+                    max by (cluster, namespace) (
+                      kube_cronjob_status_last_successful_time{job="kube-state-metrics", namespace="security", cronjob="security-observability-posture-publisher"} > 0
+                    )
+                  )
+                  and on (cluster, namespace, job_name)
+                  max by (cluster, namespace, job_name) (
+                    kube_job_owner{job="kube-state-metrics", namespace="security", owner_kind="CronJob", owner_name="security-observability-posture-publisher", owner_is_controller="true"} == 1
+                  )
+                )
               for: 15m
               labels:
                 severity: warning

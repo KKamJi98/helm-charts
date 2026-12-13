@@ -1,6 +1,6 @@
 ---
 title: Job failure alert recovery exception
-updated: 2026-12-13T17:44:51+09:00
+updated: 2026-12-13T21:15:49+09:00
 type: runbook
 status: current
 ---
@@ -16,23 +16,25 @@ name. All other upstream rules remain enabled. The original failed-Job selector,
 
 The replacement excludes a failed Job only when all of this evidence exists:
 
-1. Namespace is exactly `real-life-rpg`.
-2. `kube_job_owner` identifies controller owner kind `CronJob` and owner name
-   `real-life-rpg-scheduler`. A name prefix alone is never an exclusion.
+1. The namespace and owner pair is either `real-life-rpg` with
+   `real-life-rpg-scheduler`, or `security` with
+   `security-observability-posture-publisher`. The two joins remain independent.
+2. `kube_job_owner` identifies that exact controlling `CronJob`. A name prefix
+   alone is never an exclusion.
 3. A positive `kube_job_status_start_time` exists.
 4. The exact CronJob has a positive `kube_cronjob_status_last_successful_time`
    strictly later than that Job's start time, in the same cluster and namespace.
 
 No later success, zero timestamps, missing owner/start/success metadata, a new
-failure after recovery, another CronJob or another namespace preserve the default
+failure after recovery, any other namespace/owner pair preserve the default
 alert. Missing metadata fails open toward alerting, not toward silence. Exporter
 replicas are aggregated before matching; exporter labels on actual alerts are
-unchanged. No Alertmanager silence, route, repeat interval, Job history limit or
-failed Job deletion is involved.
+unchanged. The publisher retains five failed Jobs instead of two. No failed Job
+is manually deleted. Alertmanager silences, routes and repeat intervals are unchanged.
 
 This is a failed-Job recovery exception, not a new dead-man alert. A missing
 success metric alone, without a failed Job, does not generate `KubeJobFailed`.
-The observed CronJob uses `concurrencyPolicy: Forbid`; the comparison models a
+Each of the two observed CronJobs uses `concurrencyPolicy: Forbid`; the comparison models a
 later successful run. Do not generalize this start-time comparison to overlapping
 CronJobs without reviewing completion/failure ordering.
 
@@ -51,6 +53,19 @@ Read-only instant evaluation against the same live metrics returned five results
 for the upstream expression and zero for the candidate. This is expression
 validation, not deployed-rule, notification or Alertmanager delivery proof.
 
+The security publisher retained two failed Jobs (`29951045`, `29951290`)
+whose start times were earlier than the latest successful run. Both had exact
+controller ownership and the publisher uses `Forbid`. At validation only these two
+series dropped out of the live expression. The rendered monitoring overlay
+changed one expression in one of 156 objects. No Job was deleted.
+
+Keep five failed publisher Jobs. With the five-minute schedule and a one-minute
+execution deadline, two failures can be evicted before the 15-minute pending
+period ends. The rendered CronJob drives a regression with six consecutive
+failures, actual series eviction, ongoing alerting and subsequent recovery.
+Changing this limit affects future cleanup, not the Job template. Rolling it
+back to two could prune evidence and reintroduce the detection gap.
+
 ## Offline verification
 
 Use Helm `4.2.1`, matching the GitOps renderer, and promtool `3.15.0`, matching the
@@ -68,7 +83,7 @@ git diff --check
 ```
 
 The test extracts the actual rendered rule and runs `promtool check rules` and
-`promtool test rules`. The static fixture covers pending/firing, recovery,
+`promtool test rules`. The same fixture runs for both owners and covers pending/firing, recovery,
 new-failure/refiring, another recovery, missing/zero metadata, equal timestamps,
 other workloads, exporter labels/replicas, cluster isolation, and historical
 silence beyond twelve hours. All rendered rules are also parsed together.
@@ -97,18 +112,16 @@ and exact validation logs belong in task-local evidence, not application secrets
 
 ## Deployment and rollback boundary
 
-This candidate is local and uncommitted. It is not permission to push, merge,
-refresh Argo CD, apply rules, delete Jobs or change the CronJob. Final-commit docs
-freshness/coupling and remote CI cannot be claimed before an authorized commit.
-A future approved GitOps rollout must verify both rule-resource updates converge,
-only one active `KubeJobFailed` exists, actual historical alerts resolve, and a
-new genuine failure still follows the 15-minute pending period. Moving the rule
-between resources can reset pending state during rollout; local tests do not
-prove delivery transitions or eliminate that rollout window.
+The security/SBOM workflow runs both rendered alert lifecycle tests on changes
+to the relevant values, rule sources or fixtures. After GitOps sync, compare
+one loaded `KubeJobFailed` rule with the desired expression and verify both
+historical publisher alerts clear in Alertmanager. Keep the 15-minute delay for
+an unrecovered failure. Revisit the time comparison before allowing overlapping
+runs. The signal does not detect a publisher which never starts.
 
-Rollback is the Git inverse of the values change and its regression baseline
-updates. It restores the original upstream behavior, including retained failed
-Jobs alerting until removed; it does not remove or modify any Job.
+To roll back the exception alone, remove only the publisher clause and revert
+its regression baselines. Keep the five-Job limit. This restores alerts for
+retained publisher failures and leaves the RPG recovery check unchanged.
 
 ## Primary references
 

@@ -18,9 +18,9 @@ ORACLE = json.loads((ROOT / 'tests/fixtures/keycloak-consumers/main9a.json').rea
 # test_kube_job_failed_rules verifies its exact delta against immutable fc09262.
 MONITORING_JOB_FAILED_ORACLE = {
     'local': {'count': 132, 'objectsSha256':
-              '9131f4a4774effb9c19fa601fc05db34de5508f5bc13b1bc3ae1031edc0c4774'},
+              'a200a3a8a5f4db60f8fdb0ca612fe9842756498cc52aa60005780fdcb6d33efb'},
     'includeCRDs': {'count': 142, 'objectsSha256':
-                    '3cd44fcc35fbd40291f099ad1ac9beeeccf7d1bfe1e1c89e0b149807e2d03d2a'},
+                    '2442aafd39e7a82294c76cea10fa2fc5486d4a635dd2bd2ea0f8e0977dbbb807'},
 }
 SSO_DEFAULTS = {
     'backendTLSReady': False,

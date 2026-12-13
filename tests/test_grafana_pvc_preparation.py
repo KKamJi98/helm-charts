@@ -115,8 +115,8 @@ GOLDENS = {
             "d17e5da20c035dfcc13295337b7876f4d5146f881e2aa9a8919ece19439f943f"),
     # Job-failure rule relocation only, verified against fc09262 in
     # test_kube_job_failed_rules.py. Deployment/Pod and default oracles stay fixed.
-    True: (131, "c01e8ec6d0d1b51fb40d409f1fe357f35364d74bd961ca71078c4721bae69bd5",
-           "516614df37b89f3b407570718f7a44dbf212f2262bb0a05cb86e114e75046e8f",
+    True: (131, "d4af00579d771334c436262b593b0c52ce5e397733dfc801f08e063341254ce2",
+           "85f784d16fdcaa28bb01fd0817fbe0433adf74f9efa76df1cb8aa6d83ad616ad",
            "ef15c97feb93c63a8496da3cf883a3daa3d48ba08a51231b8d9f6976f19ea74b",
            "103bcdaae13906fec828674f5023a94a5d0a6cd466442632906e401fc5d85b11"),
 }

@@ -1,6 +1,6 @@
 ---
 title: Docs index
-updated: 2026-12-10
+updated: 2026-12-13T18:31:56+09:00
 type: architecture
 status: current
 ---
@@ -34,7 +34,7 @@ status: current
 
 ## Rules
 
-- [Job failure alert recovery exception](rules/job-failure-alerts.md) - RPG scheduler의 후속 성공으로 복구된 과거 실패만 제외하고 기본 Job 실패 및 재발 알림을 보존하는 로컬 후보.
+- [Job failure alert recovery exception](rules/job-failure-alerts.md) - RPG scheduler와 보안 publisher에서 후속 성공으로 복구된 과거 실패만 제외하고 연속 실패와 재발을 감지한다.
 
 - [External Secrets rules](rules/external-secrets.md) - ESO 함정, ownerReference GC, SSM 키 네이밍.
 - [Gateway API routing rules](rules/gateway-api-routing.md) - 플랫폼과 서비스 차트의 소유 경계, 신규 서비스 온보딩, SSA diff 방지.
