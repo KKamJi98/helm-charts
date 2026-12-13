@@ -1,6 +1,6 @@
 ---
 title: Homelab security and SBOM stack
-updated: 2026-12-13T17:44:38+09:00
+updated: 2026-12-13T18:56:59+09:00
 type: architecture
 status: current
 ---
@@ -60,7 +60,9 @@ Keep Prometheus numeric formats literal during Helm rendering. Use `print` or a 
 
 Trivy retains the scan report and summary for all findings. The critical alert exempts a report and severity only when its summary and complete detail each show exactly one matching `private-key` finding at `/etc/ssl/private/ssl-cert-snakeoil.key` for the verified `ghcr.io/cloudnative-pg/postgresql` images `18.4-system-trixie` (`sha256:42708a75345b7a48fdd9257b071830783a97fd228529196b6313187a7198e185`) and `18.7-system-trixie` (`sha256:12865265f2a0f5bb63c3acd644bc8dc6c3bdf688e7c8a6cf77978d69bfbfca28`). Each of the four PostgreSQL services presented its own CNPG server certificate. In each database Pod the server certificate public key differed from the packaged snakeoil certificate public key. An unexpected detail can trigger on its own. Missing or inconsistent data, duplicate details, another finding in the same image, and a new digest do not qualify for the exception. Reverify the exception when the image changes; do not disable the scanner. The vulnerability alert is unchanged.
 
-## Dependency-Track database recovery gate (prepared, not enabled)
+## Dependency-Track database recovery gate
+
+The local profile selects `credentials`. Only the dedicated ExternalSecret is added. WAL archiving and scheduled backups remain disabled until the target is verified. To roll back this stage, return to `disabled`; the orphaned Secret is retained.
 
 `database.backup.phase` defaults to `disabled`. The original database template has no backup stanza. Prune protection, a Bound local-path PVC and a healthy instance do not establish recoverability. Keep PostgreSQL on the current image until backup and isolated restore are proven. This profile targets the installed CNPG 1.30 in-tree Barman support, not a plugin migration.
 
@@ -94,7 +96,7 @@ Disable CI upload by clearing the repository variable and deny the workload iden
 
 ```bash
 helm lint charts/dependency-track
-helm lint charts/dependency-track -f charts/dependency-track/kkamji_local_values.yaml
+helm lint charts/dependency-track -n security -f charts/dependency-track/kkamji_local_values.yaml
 helm lint charts/trivy-operator -f charts/trivy-operator/kkamji_local_values.yaml
 helm lint charts/tetragon -f charts/tetragon/kkamji_local_values.yaml
 helm lint charts/security-observability -f charts/security-observability/kkamji_local_values.yaml

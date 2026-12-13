@@ -162,7 +162,7 @@ class SecuritySbomChartsTests(unittest.TestCase):
         assert_no_duplicate_env_names(self, default_docs)
 
         # The bootstrap override disables public routing without changing the production profile.
-        run_helm(["lint", str(chart), "-f", str(values)])
+        run_helm(["lint", str(chart), "-n", "security", "-f", str(values)])
         rendered = run_helm(
             [
                 "template",
@@ -244,9 +244,11 @@ class SecuritySbomChartsTests(unittest.TestCase):
 
         # ExternalSecrets contract (external-secrets.io/v1, Orphan + Retain, wave -2)
         es_list = [d for d in docs if d.get("kind") == "ExternalSecret"]
-        self.assertEqual(len(es_list), 2)
+        self.assertNotIn("backup", cluster["spec"])
+        self.assertFalse(any(d["kind"] == "ScheduledBackup" for d in docs))
+        self.assertEqual(len(es_list), 3)
         es_by_name = {d["metadata"]["name"]: d for d in es_list}
-        self.assertEqual(set(es_by_name.keys()), {"dependency-track-db-app", "dependency-track-kek"})
+        self.assertEqual(set(es_by_name), {"dependency-track-db-app", "dependency-track-kek", "dependency-track-backup-s3"})
         for es in es_list:
             self.assertEqual(es["apiVersion"], "external-secrets.io/v1")
             self.assertEqual(es["metadata"]["annotations"]["argocd.argoproj.io/sync-wave"], "-2")
@@ -282,20 +284,12 @@ class SecuritySbomChartsTests(unittest.TestCase):
         self.assertEqual(fe_env["API_BASE_URL"], "")
 
         # Namespace isolation check
-        custom_ns_rendered = run_helm(
-            [
-                "template",
-                "dependency-track",
-                str(chart),
-                "-n",
-                "custom-sec",
-                "--kube-version",
-                "1.36.1",
-                "--skip-tests",
-                "-f",
-                str(values),
-            ]
-        )
+        custom_args = [
+            "template", "dependency-track", str(chart), "-n", "custom-sec",
+            "--kube-version", "1.36.1", "--skip-tests", "-f", str(values),
+        ]
+        self.assertIn("backup requires", run_helm_expect_failure(custom_args))
+        custom_ns_rendered = run_helm(custom_args + ["--set", "database.backup.phase=disabled"])
         self.assertIn(
             "dependency-track-db-rw.custom-sec.svc.cluster.local:5432/dtrack",
             custom_ns_rendered,
