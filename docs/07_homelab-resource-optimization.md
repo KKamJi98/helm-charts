@@ -1,6 +1,6 @@
 ---
 title: Homelab Kubernetes resource and non-HA optimization
-updated: 2026-12-12T01:04:00+09:00
+updated: 2026-12-12T21:22:25+09:00
 type: runbook
 status: current
 ---
@@ -14,6 +14,11 @@ This document extends [Platform resource baseline](04_resource-baseline.md) with
 - Removal of production-style HA topologies that do not fit a personal 3-node homelab.
 - Direct relief for `k8s-m1` control-plane memory pressure (95.7% allocatable RAM / 543.9 MiB 7d minimum `MemAvailable`).
 - Strict preservation of SHA-pinned Keycloak/OIDC, Grafana PVC, and ARC CI contracts.
+
+Local Alloy image update: `v1.12.0` to `v1.22.1` by digest. The rendered config passes `alloy validate` without enabling WAL or changing resources. Watch for gaps or replay during DaemonSet replacement: `/tmp/alloy` is not persisted.
+The same Pod pins `prometheus-config-reloader` from `v0.81.0` to `v0.95.2`.
+The chart derives `metadata.labels[app.kubernetes.io/version]` from the first 63 hex characters of the pinned digest on the Alloy ServiceAccount, ConfigMap, ClusterRole, ClusterRoleBinding, Service and DaemonSet. Selectors and RBAC permissions do not change.
+Check reloads and log ingestion on both workers. Revert both pins together on failure.
 
 ## 1. Live cluster audit findings (2026-11-23)
 

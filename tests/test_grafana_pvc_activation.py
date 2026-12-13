@@ -70,6 +70,8 @@ def assert_whole_baseline(case, objects, raw, local=True, include_crds=True):
         count, spec_hash, nonsecret_hash = ARGO_GOLDENS[local]
     else:
         count, spec_hash, nonsecret_hash = prep.GOLDENS[local][:3]
+    if local:
+        prep.revert_verified_sidecars(case, objects[prep.GRAFANA_KEY], raw)
     case.assertEqual(len(objects), count)
     case.assertEqual(prep.digest([objects[k] for k in sorted(objects)]), spec_hash)
     case.assertEqual(raw_hash(raw), nonsecret_hash)
@@ -292,6 +294,7 @@ class GrafanaPvcActivationTests(unittest.TestCase):
             {"image": {"tag": "other"}}, {"resources": {"requests": {"memory": "1Gi"}}},
             {"extraInitContainers": [{"name": "unsafe-extra-init", "image": "synthetic.invalid/fixture:1"}]},
             {"sidecar": {"resources": {"requests": {"cpu": "1m"}}}},
+            {"sidecar": {"image": {"sha": ""}}},
         ]
         for value in unsafe:
             with self.subTest(override=value):

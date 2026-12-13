@@ -1,13 +1,15 @@
 ---
 title: Grafana native PVC activation candidate
-updated: 2026-11-27
+updated: 2026-12-12T14:07:10+09:00
 type: runbook
 status: current
 ---
 
 # Grafana native PVC activation candidate
 
-## Monitoring alert-only regression update
+## Monitoring regression updates
+
+The local `k8s-sidecar` patch (`2.14.1` to `2.14.3`) replaces the single Grafana Pod. Expect a `Recreate` interruption; keep the same PVC and verify dashboard and datasource provisioning after restart.
 
 2026-11-27 local candidate: [Job failure recovery exception](../rules/job-failure-alerts.md)
 relocates only `KubeJobFailed` and changes its expression. Normal local render
