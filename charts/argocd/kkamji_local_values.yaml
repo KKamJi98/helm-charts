@@ -338,10 +338,14 @@ argocd:
           - app-deployed
           when: app.status.operationState != nil and app.status.operationState.phase in ['Succeeded'] and app.status.health.status == 'Healthy'
       trigger.on-health-degraded: |
-        - description: Application has degraded
+        - description: Application has been degraded for at least 5 minutes
           send:
           - app-health-degraded
-          when: app.status.health.status == 'Degraded'
+          when: >-
+            app.status.health.status == 'Degraded' and
+            app.status.health.lastTransitionTime != nil and
+            app.status.health.lastTransitionTime != '' and
+            time.Now().Sub(time.Parse(app.status.health.lastTransitionTime)).Minutes() >= 5
       trigger.on-sync-failed: |
         - description: Application syncing has failed
           send:
