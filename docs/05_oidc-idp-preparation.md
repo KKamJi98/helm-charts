@@ -1,6 +1,6 @@
 ---
 title: Keycloak OIDC IdP preparation
-updated: 2026-12-12T10:10:00+09:00
+updated: 2026-12-15T01:47:09+09:00
 type: runbook
 status: current
 ---
@@ -76,12 +76,13 @@ Argo Helm parameter를 `--set-string productionPhase=application`으로 반영�
 - Application/Operator: 26.8.2 GA, release 게시일 2026-11-05.
 - Kubernetes resources commit: `79ba77fd65bb05a8300cd1396d6be9806a0f290f`.
 - Keycloak source/docs commit: `e514445f9dcdabc5bdcf67cab56c1e49655de067`.
-- Server: `quay.io/keycloak/keycloak@sha256:c68e286cacd87b942ac1939a0a1481461109d6acd3a57dc496969a319a76bbf0`.
-- Operator: `quay.io/keycloak/keycloak-operator@sha256:df890db951b595fe46f3f985301a38b76fcfcc264f06201c54dfaf28adeba19e`.
+- Server: `quay.io/keycloak/keycloak@sha256:8671e6d0c04be1cbad611282a4f01180c548af08a2b028686b00245e90c24406`.
+- Operator: `quay.io/keycloak/keycloak-operator@sha256:36521e7c449b5580c3425a3d5b99e0a91b735545720a23c08cfe3856d24066ee`.
 
 Original YAML/CRD bytes와 SHA/Git blob identity, registry manifest digest를 대조합니다.
 26.8.2라는 mutable tag만 신뢰하지 않습니다. release pipeline revision을 source commit과 혼동하지 않습니다.
-이미지 signature/attestation, 취약점 scan, 실제 pull/startup은 아직 검증하지 않았습니다.
+동일한 26.8.2의 공식 이미지 빌드 `-2`에서 `-5`로 교체합니다. 새 upstream resources `ed4ae59fff6943b1dedd6eaee3fdd7cfa1172a2e`와 대조한 결과 CRD 네 개는 동일하고, namespace-scoped YAML의 객체 차이는 빌드 시각뿐입니다. 기존 vendor와 RBAC를 유지합니다.
+2026-12-15 KST 로컬 Trivy 0.77.0 linux/amd64 검사에서 CVE-2026-114938 세 건이 사라졌습니다. Operator와 서버에 HIGH가 두 건씩 남습니다. signature/attestation, 실제 클러스터 기동, 단일 인스턴스 전환 중 로그인과 DB TLS는 별도 검증 대상입니다.
 
 ## 배포 단위와 권한
 
