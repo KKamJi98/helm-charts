@@ -1,6 +1,6 @@
 ---
 title: Staged Keycloak consumer SSO
-updated: 2026-12-13T21:18:28+09:00
+updated: 2026-12-15T01:47:09+09:00
 type: architecture
 status: current
 ---
@@ -44,6 +44,9 @@ Do not upgrade or reformat vendor archives to enable this candidate.
 The [Argo CD v3.5.12 image pin](../argocd-upgrades.md) changes seven image
 references only. `test_keycloak_current_main.py` checks the exact tag and digest
 before reversing them for the unchanged `main9a.json` comparison.
+The separate Rollouts installer check verifies the pinned curl image, command
+and script hash before reversing only those three fields. The original oracle
+still covers mounts, security context, extension URL, OIDC, TLS and RBAC.
 
 All wrapper defaults remain `legacy`. The immutable current-main baseline is
 `9a2e266300e72cfd6e1ece62a2897a73780aa603`, not the older consumer WIP.
