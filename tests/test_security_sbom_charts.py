@@ -670,6 +670,16 @@ class SecuritySbomChartsTests(unittest.TestCase):
         )
         self.assertIn("retention_period: 168h", rendered)
         self.assertIn("reject_old_samples_max_age: 168h", rendered)
+        sts = next(
+            obj for obj in parse_yaml_docs(rendered)
+            if obj["kind"] == "StatefulSet" and obj["metadata"]["name"] == "loki"
+        )
+        core = next(c for c in sts["spec"]["template"]["spec"]["containers"] if c["name"] == "loki")
+        self.assertEqual(
+            core["image"],
+            "docker.io/grafana/loki"
+            "@sha256:2ec89e3d043b0d2a869f3db6747a417869cb9ee28b32904615bedc0f4bca87d8",
+        )
         gateway = next(
             obj for obj in parse_yaml_docs(rendered)
             if obj["kind"] == "Deployment" and obj["metadata"]["name"] == "loki-gateway"
