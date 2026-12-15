@@ -674,7 +674,14 @@ class SecuritySbomChartsTests(unittest.TestCase):
             obj for obj in parse_yaml_docs(rendered)
             if obj["kind"] == "StatefulSet" and obj["metadata"]["name"] == "loki"
         )
-        core = next(c for c in sts["spec"]["template"]["spec"]["containers"] if c["name"] == "loki")
+        self.assertEqual(sts["metadata"]["labels"]["app.kubernetes.io/version"], "3.6.23")
+        containers = {c["name"]: c for c in sts["spec"]["template"]["spec"]["containers"]}
+        self.assertEqual(
+            containers["loki-sc-rules"]["image"],
+            "ghcr.io/kkamji98/k8s-sidecar-security:1.30.10-20261216"
+            "@sha256:d422699ff343f5bfeb39ae635c19ec5eda3cc25cea8907dae19b94f16b705189",
+        )
+        core = containers["loki"]
         self.assertEqual(
             core["image"],
             "docker.io/grafana/loki"
