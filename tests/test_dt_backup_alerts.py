@@ -50,6 +50,25 @@ class BackupAlertTests(unittest.TestCase):
                       for minute in (firing - 1, firing, recovery)]
             tests.append({"name": signal + ": " + alert, "interval": "1m", "input_series": series,
                           "promql_expr_test": checks})
+        tests.append({
+            "name": "backup timestamps during a primary Pod IP change",
+            "interval": "1m",
+            "input_series": [
+                {"series": 'cnpg_collector_last_' + metric + '_backup_timestamp{' + cnpg
+                 + ',instance="' + instance + ':9187"}', "values": values}
+                for instance, metric, values in [
+                    ("old", "available", "300+0x5"),
+                    ("old", "failed", "0+0x5"),
+                    ("new", "available", "100+0x4 400"),
+                    ("new", "failed", "200+0x5"),
+                ]
+            ],
+            "promql_expr_test": [
+                {"expr": 'count(ALERTS{alertname="DTrackBackupFailed",alertstate="firing",instance="new:9187"})',
+                 "eval_time": "2m", "exp_samples": [{"labels": "{}", "value": 1}]},
+                {"expr": 'ALERTS{alertname="DTrackBackupFailed"}', "eval_time": "5m", "exp_samples": []},
+            ],
+        })
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)
             (path / "rules.yaml").write_text(yaml.safe_dump(spec))

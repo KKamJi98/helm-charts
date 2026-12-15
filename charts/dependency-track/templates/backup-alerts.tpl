@@ -32,7 +32,7 @@ spec:
           labels: {severity: critical}
           annotations: {summary: "Dependency-Track has no successful base backup within 36 hours."}
         - alert: DTrackBackupFailed
-          expr: cnpg_collector_last_failed_backup_timestamp{namespace="security",job="security/dependency-track-db"} > on(namespace,job,pod) cnpg_collector_last_available_backup_timestamp{namespace="security",job="security/dependency-track-db"}
+          expr: cnpg_collector_last_failed_backup_timestamp{namespace="security",job="security/dependency-track-db"} > on(namespace,job,pod,instance) cnpg_collector_last_available_backup_timestamp{namespace="security",job="security/dependency-track-db"}
           for: 2m
           labels: {severity: critical}
           annotations: {summary: "The most recent Dependency-Track base backup failed."}
