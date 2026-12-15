@@ -1,0 +1,66 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  namespace: dtrack-restore-isolated
+  name: dtrack-recovery-drill
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.4-system-trixie@sha256:42708a75345b7a48fdd9257b071830783a97fd228529196b6313187a7198e185
+  storage:
+    size: 20Gi
+    storageClass: local-path
+  affinity:
+    nodeAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+      - preference:
+          matchExpressions:
+          - key: kubernetes.io/hostname
+            operator: In
+            values:
+            - k8s-w1
+        weight: 50
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+        - matchExpressions:
+          - key: kubernetes.io/hostname
+            operator: In
+            values:
+            - k8s-w1
+            - k8s-w2
+  resources:
+    limits:
+      memory: 1536Mi
+    requests:
+      cpu: 150m
+      memory: 512Mi
+  postgresql:
+    parameters:
+      effective_cache_size: 768MB
+      maintenance_work_mem: 128MB
+      max_connections: '100'
+      shared_buffers: 256MB
+      work_mem: 8MB
+  enableSuperuserAccess: false
+  bootstrap:
+    recovery:
+      source: source-dtrack
+      database: dtrack
+      owner: dtrack
+      recoveryTarget:
+        backupID: ${VERIFIED_BACKUP_ID}
+        targetImmediate: true
+  externalClusters:
+  - name: source-dtrack
+    barmanObjectStore:
+      destinationPath: s3://kkamji-dependency-track-pg-backup/dependency-track
+      s3Credentials:
+        accessKeyId:
+          name: dependency-track-restore-readonly
+          key: ACCESS_KEY_ID
+        secretAccessKey:
+          name: dependency-track-restore-readonly
+          key: ACCESS_SECRET_KEY
+        region:
+          name: dependency-track-restore-readonly
+          key: AWS_REGION
+      serverName: dependency-track-db

@@ -13,6 +13,8 @@ on:
       - "images/security-posture-publisher/**"
       - "tests/test_security_sbom_charts.py"
       - "tests/test_trivy_alert_rules.py"
+      - "tests/test_dt_backup_alerts.py"
+      - "examples/dependency-track-recovery.yaml.in"
       - "tests/test_kube_job_failed_rules.py"
       - "tests/prometheus/kube-job-failed.test.yaml"
       - "charts/kube-prometheus-stack/**"
@@ -30,6 +32,8 @@ on:
       - "images/security-posture-publisher/**"
       - "tests/test_security_sbom_charts.py"
       - "tests/test_trivy_alert_rules.py"
+      - "tests/test_dt_backup_alerts.py"
+      - "examples/dependency-track-recovery.yaml.in"
       - "tests/test_kube_job_failed_rules.py"
       - "tests/prometheus/kube-job-failed.test.yaml"
       - "charts/kube-prometheus-stack/**"
@@ -71,7 +75,7 @@ jobs:
           export PROMTOOL_BIN="$RUNNER_TEMP/$dist/promtool" HELM_BIN="$(command -v helm)"
           cd tests
           uv run --no-project --python 3.12 --with pyyaml --with jsonschema python -m unittest -v \
-            test_trivy_alert_rules test_kube_job_failed_rules.KubeJobFailedRules.test_promtool_lifecycle
+            test_dt_backup_alerts test_trivy_alert_rules test_kube_job_failed_rules.KubeJobFailedRules.test_promtool_lifecycle
       - uses: dtolnay/rust-toolchain@1.99.0
         with:
           components: rustfmt, clippy
