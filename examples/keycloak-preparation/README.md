@@ -76,10 +76,10 @@ These guards are local rendering checks, NOT Kubernetes admission controls.
 
 ## Images, TLS and secrets
 
-- Stock server digest `sha256:c68e286cacd87b942ac1939a0a1481461109d6acd3a57dc496969a319a76bbf0`
+- Stock server digest `sha256:8671e6d0c04be1cbad611282a4f01180c548af08a2b028686b00245e90c24406`
   explicitly uses `startOptimized: false`; an explicit stock image otherwise
   defaults to optimized startup in the Operator. No custom extensions/podTemplate.
-- Operator digest `sha256:df890db951b595fe46f3f985301a38b76fcfcc264f06201c54dfaf28adeba19e`.
+- Operator digest `sha256:36521e7c449b5580c3425a3d5b99e0a91b735545720a23c08cfe3856d24066ee`.
 - Dedicated CNPG PostgreSQL `18.4-system-trixie` plus digest
   `sha256:42708a75345b7a48fdd9257b071830783a97fd228529196b6313187a7198e185`.
   The same pinned Keycloak source's supported-databases template lists 18.x,

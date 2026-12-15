@@ -217,7 +217,7 @@ class KeycloakProductionProfileTests(unittest.TestCase):
         self.assertEqual(overlay, yaml.load((preparation.APP / "files/production-profile.yaml").read_text(), Loader=UniqueLoader))
         for path in ("values.yaml", "kkamji_local_values.yaml", "files/preparation-profile.yaml"):
             self.assertEqual(hashlib.sha256((preparation.APP / path).read_bytes()).hexdigest(),
-                             "afcc226dcd9d3a49f2c1b3adc3e3fc1e3c30ca9d152d2208187990c1abcacdfa")
+                             "d1c85ce10f49809e00c4424b79c6b43dde495c648d94e7d2e22ff8ee0683ce9c")
         for override, expected in ((None, 8), ({"publicCaProjection": {"enabled": True}}, 15)):
             result = preparation.KeycloakPreparationTests.command(preparation.APP, override=override)
             self.assertEqual(result.returncode, 0, result.stderr)
