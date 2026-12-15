@@ -1,6 +1,6 @@
 ---
 title: Homelab security and SBOM stack
-updated: 2026-12-13T21:15:49+09:00
+updated: 2026-12-15T01:47:09+09:00
 type: architecture
 status: current
 ---
@@ -14,6 +14,7 @@ This is the target architecture for the `kkamji-lab` SBOM testbed. Stages 1 thro
 - **Tier 1 - Central SBOM ledger (`charts/dependency-track`)**: OWASP Dependency-Track v5 (`5.2.3`, upstream Helm chart `2.11.0`, digest-pinned GHCR images) backed by a dedicated CloudNativePG PostgreSQL 18.4 instance (`dependency-track-db`, `20Gi` `local-path`, `pg_trgm` extension) in the `security` namespace. The platform release workflow generates CycloneDX SBOMs with Syft after promotion. Once enabled, the upload job sends them to `https://sbom.kkamji.net` (Envoy Gateway `envoy-gateway-system/kkamji`, listener `https`, `/api` -> `dependency-track-api-server:8080`, `/` -> `dependency-track-frontend:8080`).
 - **Tier 2 - Runtime cluster verification (`charts/trivy-operator`, `charts/tetragon`)**:
   - `charts/trivy-operator` (v0.38.1) runs in runtime-only mode (`sbomGenerationEnabled: false`, `builtInTrivyServer: true` -> `ClientServer` mode, `severity: HIGH,CRITICAL`). Disabling `SbomReport` CRDs removes etcd MVCC pressure on `k8s-m1` while preserving continuous `VulnerabilityReport`, `ExposedSecretReport`, `ConfigAuditReport`, and `RbacAssessmentReport` checks for deployed pods.
+  - Keep chart 0.38.1 and operator 0.36.1. Pin the shared `trivy.image.tag` to the 0.77.0 index digest (scanner version used by upstream chart 0.39.0). This changes the built-in server and scan job ConfigMap together, not RBAC or the 5Gi PVC. Local linux/amd64 comparison: CVE-2026-111497 cleared; two HIGH package findings remain. Check server readiness, scanner version reporting and a fresh scan job after any rollout. A stale operator config or an in-flight old job can temporarily mix versions. Revert the shared pin as a unit if needed.
   - `charts/tetragon` (v1.7.1) runs on worker nodes only (`tolerations: []`, audit-only `TracingPolicy`), exporting JSON events to container `stdout` so `alloy` ships them to `loki` alongside Prometheus metrics.
 - **Security observability (`charts/security-observability`)**: Prometheus `ServiceMonitor`s (`hubble-metrics`, `loki-metrics`), `PrometheusRule` alerts (Trivy, Dependency-Track v5 workflows/scrape, Hubble, Tetragon, Envoy edge), and 3 Grafana dashboards in folder `Security`.
 - **Rust posture publisher (`images/security-posture-publisher`)**: Replaces the earlier inline Python CronJob script with a statically linked Rust binary (`alpine:3.24`, `USER 65534:65534`, `readOnlyRootFilesystem: true`, `automountServiceAccountToken: false`). The CronJob queries Prometheus, Alertmanager, and optionally Dependency-Track v5 (`https://sbom.kkamji.net/api/v1/metrics/portfolio/current`), then posts compact sanitized KPI snapshots (v1 without Dependency-Track, v2 with it) to `https://platform.kkamji.net/api/ingest/security-posture` (gated off by default until an immutable GHCR digest is pinned).
