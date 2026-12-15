@@ -1,6 +1,6 @@
 ---
 title: Job failure alert recovery exception
-updated: 2026-12-13T21:15:49+09:00
+updated: 2026-12-15T01:47:09+09:00
 type: runbook
 status: current
 ---
@@ -8,6 +8,11 @@ status: current
 # Job failure alert recovery exception
 
 ## Scope
+
+The Argo CD comparison checks the exact five-minute Degraded trigger before normalizing that field to the historical baseline.
+The Rollouts installer check in `test_keycloak_current_main.py` is scoped to
+`argocd-server` only. It does not change the monitoring render oracle, the Job
+recovery exception, or the handling of failed Trivy scan jobs.
 
 The local `kube-prometheus-stack` values replace only the upstream `KubeJobFailed`
 rule using `defaultRules.disabled.KubeJobFailed` and an additional rule of the same

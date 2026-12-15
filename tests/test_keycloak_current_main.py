@@ -94,6 +94,22 @@ def assert_composed(case, result, chart=prep.CHART):
 
 
 class CurrentMainTests(unittest.TestCase):
+    def assert_rollout_script(self, args):
+        self.assertIsInstance(args, list)
+        self.assertEqual(len(args), 1)
+        script = args[0]
+        self.assertIsInstance(script, str)
+        self.assertEqual(hashlib.sha256(script.encode()).hexdigest(),
+                         '225a5471bdb48bffd52e50604c04e6c2a6ff3c9f691c73e6c29e315aff97082c')
+
+    def test_rollout_script_rejects_mapping_with_valid_script_as_key(self):
+        values = yaml.safe_load((ROOT / 'charts/argocd/kkamji_local_values.yaml').read_text())
+        installer, = values['argocd']['server']['initContainers']
+        script, = installer['args']
+        self.assert_rollout_script([script])
+        with self.assertRaises(AssertionError):
+            self.assert_rollout_script({script: 'unexpected'})
+
     def test_additive_defaults_explicitly_keep_all_cutover_gates_closed(self):
         self.assertEqual(yaml.safe_load((prep.CHART / 'values.yaml').read_text()),
                          {'kube-prometheus-stack': {}, 'grafanaPvcPreparation': False, 'keycloakSSO': SSO_DEFAULTS})
@@ -119,6 +135,29 @@ class CurrentMainTests(unittest.TestCase):
                     for container in images:
                         self.assertEqual(container['image'], patched)
                         container['image'] = f'{repo}:v3.5.5'
+                    # Check the exact pinned, checksum-verifying Rollouts installer before
+                    # restoring only its three changed fields for the immutable main9a oracle.
+                    server = objects[('apps/v1', 'Deployment', 'argocd', 'argocd-server')]
+                    installer, = server['spec']['template']['spec']['initContainers']
+                    self.assertEqual(installer['name'], 'rollout-extension')
+                    self.assertEqual(installer['image'], 'mirror.gcr.io/curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c')
+                    self.assertEqual(installer.pop('command'), ['/bin/sh', '-ec'])
+                    self.assert_rollout_script(installer.pop('args'))
+                    installer['image'] = 'quay.io/argoprojlabs/argocd-extension-installer:v1.1.0'
+                    notifications = objects[('v1', 'ConfigMap', 'argocd', 'argocd-notifications-cm')]['data']
+                    trigger = 'trigger.on-health-degraded'
+                    self.assertEqual(notifications[trigger], (
+                        '- description: Application has been degraded for at least 5 minutes\n'
+                        '  send:\n  - app-health-degraded\n  when: >-\n'
+                        "    app.status.health.status == 'Degraded' and\n"
+                        '    app.status.health.lastTransitionTime != nil and\n'
+                        "    app.status.health.lastTransitionTime != '' and\n"
+                        '    time.Now().Sub(time.Parse(app.status.health.lastTransitionTime)).Minutes() >= 5\n'
+                    ))
+                    notifications[trigger] = (
+                        '- description: Application has degraded\n  send:\n  - app-health-degraded\n'
+                        "  when: app.status.health.status == 'Degraded'\n"
+                    )
                 if chart == 'cilium':
                     # Verify the two approved image changes before comparing the full
                     # chart with the unchanged baseline, including network and SSO.
