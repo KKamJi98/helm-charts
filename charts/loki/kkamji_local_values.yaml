@@ -79,6 +79,10 @@ gateway:
       memory: 64Mi
 
 sidecar:
+  image:
+    repository: ghcr.io/kkamji98/k8s-sidecar-security
+    tag: "1.30.10-20261216"
+    sha: "d422699ff343f5bfeb39ae635c19ec5eda3cc25cea8907dae19b94f16b705189"
   resources:
     requests:
       cpu: 5m

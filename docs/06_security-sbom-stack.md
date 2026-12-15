@@ -1,6 +1,6 @@
 ---
 title: Homelab security and SBOM stack
-updated: 2026-12-16T07:56:34+09:00
+updated: 2026-12-16T08:34:33+09:00
 type: architecture
 status: current
 ---
@@ -85,6 +85,10 @@ The Loki monitor excludes Services labeled `prometheus.io/service-monitor: "fals
 The Loki gateway pins `nginx/nginx-unprivileged:1.30.9-alpine` by digest. Its rolling update leaves the single-binary StatefulSet, rules sidecar and storage unchanged. Verify the gateway readiness probe and log queries before and after the update.
 
 The single-binary Loki image is pinned to `3.6.23` by digest. Keep the v13 filesystem schema, 168h retention and existing PVC. Before rollout, verify an isolated restore, WAL replay and the fixed historical query. Never scale down or delete this StatefulSet: its PVC retention policy is `Delete`. Check ingestion and the same query after rollout. For rollback, restore the previous image by digest through GitOps, not the volume. Verify the rules sidecar separately.
+
+The linux/amd64 rules sidecar is a local rebuild of `kiwigrid/k8s-sidecar:1.30.10` with libcrypto3 and libssl3 `3.5.10-r0` and certifi `2026.11.20`. It retains the existing WATCH client without adding an HTTP listener. Check rule watches and log ingestion after rollout. Roll back to the previous sidecar digest `sha256:835d79d8fbae62e42d8a86929d4e3c5eec2e869255dd37756b5a3166c2f22309` without changing the Loki core image.
+
+These homelab rebuilds are not upstream releases. Verify each immutable reference with `cosign verify --key images/homelab-security/signing.pub --insecure-ignore-tlog IMAGE@sha256:DIGEST`. Trust the pinned public key (SHA-256 `05ab5b6ffd786f9899fb819fff6df55562902ea930b8983cf45ea81c7e1cbef0`), not the tag. No transparency log was used; signature and digest verification remain mandatory.
 
 ## Staged rollout and rollback
 
