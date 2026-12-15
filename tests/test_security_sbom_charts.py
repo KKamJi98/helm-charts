@@ -670,6 +670,16 @@ class SecuritySbomChartsTests(unittest.TestCase):
         )
         self.assertIn("retention_period: 168h", rendered)
         self.assertIn("reject_old_samples_max_age: 168h", rendered)
+        gateway = next(
+            obj for obj in parse_yaml_docs(rendered)
+            if obj["kind"] == "Deployment" and obj["metadata"]["name"] == "loki-gateway"
+        )
+        nginx = next(c for c in gateway["spec"]["template"]["spec"]["containers"] if c["name"] == "nginx")
+        self.assertEqual(
+            nginx["image"],
+            "docker.io/nginx/nginx-unprivileged"
+            "@sha256:4d4a6da0f8f556d28219a23cf9560936a6c340575989adb5446e56847bf74829",
+        )
 
     def test_security_reference_disabled_and_live_rollout_scoped(self):
         chart = ROOT / "charts/argo-applications"

@@ -1,6 +1,6 @@
 ---
 title: Homelab security and SBOM stack
-updated: 2026-12-15T13:34:16+09:00
+updated: 2026-12-15T13:38:48+09:00
 type: architecture
 status: current
 ---
@@ -81,6 +81,8 @@ Argo reports Healthy. An active schedule is not a successful backup.
 Live Prometheus audit found zero `hubble_*` series because `kube-system/hubble` ServiceMonitor lacked `release: kube-prometheus-stack`. `charts/security-observability/templates/servicemonitors.yaml` adds a labeled `ServiceMonitor` targeting `kube-system` (`k8s-app: hubble`, port `hubble-metrics`) and `monitoring` (`loki`, port `http-metrics`) without modifying SHA-pinned `charts/cilium`.
 
 The Loki monitor excludes Services labeled `prometheus.io/service-monitor: "false"`. This skips the gateway and headless discovery paths while keeping the single-binary Loki metrics endpoint.
+
+The Loki gateway pins `nginx/nginx-unprivileged:1.30.9-alpine` by digest. Its rolling update leaves the single-binary StatefulSet, rules sidecar and storage unchanged. Verify the gateway readiness probe and log queries before and after the update.
 
 ## Staged rollout and rollback
 

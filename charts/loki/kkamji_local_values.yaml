@@ -64,6 +64,10 @@ singleBinary:
       memory: 896Mi
 
 gateway:
+  image:
+    repository: nginx/nginx-unprivileged
+    tag: "1.30.9-alpine"
+    digest: "sha256:4d4a6da0f8f556d28219a23cf9560936a6c340575989adb5446e56847bf74829"
   resources:
     requests:
       cpu: 5m
