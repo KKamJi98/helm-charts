@@ -1,6 +1,6 @@
 ---
 title: Homelab security and SBOM stack
-updated: 2026-12-15T13:51:18+09:00
+updated: 2026-12-16T07:56:34+09:00
 type: architecture
 status: current
 ---
@@ -83,6 +83,8 @@ Live Prometheus audit found zero `hubble_*` series because `kube-system/hubble` 
 The Loki monitor excludes Services labeled `prometheus.io/service-monitor: "false"`. This skips the gateway and headless discovery paths while keeping the single-binary Loki metrics endpoint.
 
 The Loki gateway pins `nginx/nginx-unprivileged:1.30.9-alpine` by digest. Its rolling update leaves the single-binary StatefulSet, rules sidecar and storage unchanged. Verify the gateway readiness probe and log queries before and after the update.
+
+The single-binary Loki image is pinned to `3.6.23` by digest. Keep the v13 filesystem schema, 168h retention and existing PVC. Before rollout, verify an isolated restore, WAL replay and the fixed historical query. Never scale down or delete this StatefulSet: its PVC retention policy is `Delete`. Check ingestion and the same query after rollout. For rollback, restore the previous image by digest through GitOps, not the volume. Verify the rules sidecar separately.
 
 ## Staged rollout and rollback
 
