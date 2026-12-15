@@ -82,11 +82,43 @@ argocd:
       # httproute 템플릿이 server.insecure=true 를 읽어 http(80)로 자동 선택.
     extensions:
       enabled: true
-      extensionList:
-        - name: rollout-extension
-          env:
-            - name: EXTENSION_URL
-              value: https://github.com/argoproj-labs/rollout-extension/releases/download/v0.4.0/extension.tar
+      # Keep the native shared volume; replace only the vulnerable v1.1.0 installer.
+      extensionList: []
+    initContainers:
+      - name: rollout-extension
+        image: mirror.gcr.io/curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
+        imagePullPolicy: IfNotPresent
+        resources: {}
+        securityContext:
+          runAsNonRoot: true
+          readOnlyRootFilesystem: true
+          allowPrivilegeEscalation: false
+          runAsUser: 1000
+          seccompProfile:
+            type: RuntimeDefault
+          capabilities:
+            drop: [ALL]
+        volumeMounts:
+          - name: extensions
+            mountPath: /tmp/extensions/
+          - name: tmp
+            mountPath: /tmp
+        env:
+          - name: EXTENSIONS_DIR
+            value: /tmp/extensions
+          - name: EXTENSION_URL
+            value: https://github.com/argoproj-labs/rollout-extension/releases/download/v0.4.0/extension.tar
+        command: ["/bin/sh", "-ec"]
+        args:
+          - |
+            archive=/tmp/rollout-extension.tar
+            curl -q --proto '=https' --proto-redir '=https' -fsSL --max-time 30 -o "$archive" "$EXTENSION_URL"
+            printf '%s  %s\n' '8cc75c1af20809a7e38eacc9b85ae3df3cf1bc115c58e8edf45b5d2e3acad416' "$archive" | sha256sum -c -
+            dir=extension-Rollout.js
+            file=extensions-Rollout.js
+            mkdir -p "$EXTENSIONS_DIR/$dir"
+            tar -xOf "$archive" "resources/$dir/$file" > "$EXTENSIONS_DIR/$dir/$file"
+            test -s "$EXTENSIONS_DIR/$dir/$file"
   
   redis-ha:
     enabled: false

@@ -1,6 +1,6 @@
 ---
 title: Argo CD upgrades
-updated: 2026-12-13T17:44:51+09:00
+updated: 2026-12-15T01:47:09+09:00
 type: runbook
 status: current
 ---
@@ -19,7 +19,9 @@ status: current
 - upstream chart `10.10.5`의 기본 appVersion은 `v3.5.5`, umbrella version은 `0.1.0`입니다. 실제 이미지는 아래의 컴포넌트별 핀을 따릅니다.
 - Rollouts UI 확장은 `v0.4.0`입니다. Argo CD 3.5의 React 19에 맞춰 react-dom 및 react/jsx-runtime을 외부화한 릴리스입니다.
 - chart 10은 NetworkPolicy 생성을 기본 활성화합니다. 이번 변경은 기존 네트워크 동작 보존을 위해 `argocd.global.networkPolicy.create=false`를 명시합니다. 정책 활성화는 별도 검증 대상으로 둡니다.
-- Redis `8.6.4-alpine`과 별도 extension installer `v1.1.0`을 유지합니다. Dex는 비활성 상태입니다. Redis HA, replica 수, PVC, Secret 소유권은 변경하지 않습니다.
+- Redis `8.6.4-alpine`을 유지합니다. Dex는 비활성 상태입니다. Redis HA, replica 수, PVC, Secret 소유권은 변경하지 않습니다.
+- `argo-cd` 10.20.12도 기본 설치기가 `v1.1.0`입니다. CVE-2026-111497을 피하기 위해 기존 차트의 `server.initContainers`와 공식 `curlimages/curl:8.24.0` digest를 사용합니다. `extensions.enabled=true`와 빈 `extensionList`로 기존 볼륨을 유지하고 설치기 중복을 막습니다. v0.4.0 tar의 SHA-256 확인 후 기존 경로에 JS 한 파일만 씁니다. 확장 버전 변경 시 URL, SHA-256, 내부 경로와 테스트를 함께 갱신합니다.
+- HTTPS 다운로드나 해시 검증이 실패하면 새 서버가 기동하지 않습니다. 단일 서버 전환 전에 이미지와 GitHub 접근성을 확인하고, 이후 init 완료, JS 제공, OIDC 로그인을 검증합니다. 회귀 시 설치기 변경만 되돌립니다.
 - Argo CD 3.5는 Helm 4를 사용합니다. `spec.source.helm.version=v3`로 구 renderer를 유지할 수 없습니다. 검증 renderer는 release에 고정된 Helm `4.2.1`입니다.
 - HTTP OCI를 사용하면 Helm 4의 plain-http 등록 규칙을 검토해야 합니다. Kubernetes v1.36은 Argo CD 3.5의 공식 테스트 범위에 있습니다.
 

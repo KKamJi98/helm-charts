@@ -70,6 +70,15 @@ def assert_no_duplicate_env_names(testcase, docs):
 
 
 class SecuritySbomChartsTests(unittest.TestCase):
+    def test_dependency_track_backup_requires_prometheus_selection(self):
+        chart = ROOT / "charts/dependency-track"
+        args = ["template", "dependency-track", str(chart), "-f", str(chart / "kkamji_local_values.yaml"),
+                "-n", "security", "--set", "database.backup.phase=active"]
+        for setting in ("enabled=false", "enabled=true", "releaseLabel=other", "releaseLabel="):
+            with self.subTest(setting=setting):
+                invalid = args + ["--set-string", "database.monitoring." + setting]
+                self.assertIn("backup requires", run_helm_expect_failure(invalid))
+
     def test_dependency_track_backup_is_opt_in_and_isolated(self):
         chart = ROOT / "charts/dependency-track"
         args = ["template", "dependency-track", str(chart), "-f", str(chart / "kkamji_local_values.yaml")]
@@ -88,6 +97,9 @@ class SecuritySbomChartsTests(unittest.TestCase):
                                       "--set-string", setting]
                     self.assertIn("backup requires", run_helm_expect_failure(invalid))
 
+        default = parse_yaml_docs(run_helm(["template", "dependency-track", str(chart), "-n", "security"]))
+        self.assertFalse(any(d["kind"] == "ScheduledBackup" or
+                             d["kind"] == "Cluster" and "backup" in d["spec"] for d in default))
         original = render("disabled")
         cluster = ("Cluster", "dependency-track-db")
         secret = ("ExternalSecret", "dependency-track-backup-s3")
@@ -117,16 +129,42 @@ class SecuritySbomChartsTests(unittest.TestCase):
         self.assertEqual(job["method"], "barmanObjectStore")
         self.assertEqual(job["schedule"], "0 30 18 * * *")
         self.assertIs(job["immediate"], False)
+        self.assertIs(job["suspend"], False)
+        self.assertEqual(job["backupOwnerReference"], "cluster")
         backup = active[cluster]["spec"].pop("backup")
+        rule = active.pop(("PrometheusRule", "dependency-track-db-safety"))
+        self.assertEqual(rule["metadata"]["labels"]["release"], "kube-prometheus-stack")
+        self.assertEqual({r["alert"] for r in rule["spec"]["groups"][0]["rules"]}, {
+            "DTrackWalFailures", "DTrackWalBacklog", "DTrackBackupAge", "DTrackBackupFailed",
+            "DTrackStorageLow", "DTrackMetricsMissing"})
         self.assertEqual(active, original)
-        self.assertEqual(backup["retentionPolicy"], "30d")
+        self.assertNotIn("retentionPolicy", backup)
         store = backup["barmanObjectStore"]
         self.assertEqual(store["destinationPath"], "s3://kkamji-dependency-track-pg-backup/dependency-track")
+        self.assertEqual(store["serverName"], cluster[1])
+        drill = yaml.safe_load((ROOT / "examples/dependency-track-recovery.yaml.in").read_text())
+        self.assertEqual(drill["metadata"], {"namespace": "dtrack-restore-isolated", "name": "dtrack-recovery-drill"})
+        clone = drill["spec"]
+        self.assertNotIn("backup", clone)
+        self.assertNotIn("plugins", clone)
+        self.assertEqual(clone["imageName"], original[cluster]["spec"]["imageName"])
+        self.assertEqual(clone["bootstrap"], {"recovery": {"source": "source-dtrack",
+            "database": "dtrack", "owner": "dtrack", "recoveryTarget": {
+            "backupID": "${VERIFIED_BACKUP_ID}", "targetImmediate": True}}})
+        source, = clone["externalClusters"]
+        self.assertEqual(source["name"], "source-dtrack")
+        archive = source["barmanObjectStore"]
+        self.assertEqual(set(archive), {"serverName", "destinationPath", "s3Credentials"})
+        for key in ("serverName", "destinationPath"):
+            self.assertEqual(archive[key], store[key])
+        self.assertEqual(set(archive["s3Credentials"]), {"accessKeyId", "secretAccessKey", "region"})
         for field, key in (("accessKeyId", "ACCESS_KEY_ID"), ("secretAccessKey", "ACCESS_SECRET_KEY"), ("region", "AWS_REGION")):
+            self.assertEqual(archive["s3Credentials"][field], {"name": "dependency-track-restore-readonly", "key": key})
             self.assertEqual(store["s3Credentials"][field], {"name": secret[1], "key": key})
         for field in ("wal", "data"):
             self.assertEqual(store[field], {"encryption": "AES256", "compression": "gzip"})
         for ns, override in [("other", ""), ("security", ",database.enabled=false"),
+                             ("security", ",database.monitoring.enabled=false"),
                              ("security", ",externalSecrets.enabled=false"), ("security", ",database.name=postgres"),
                              ("security", ",externalSecrets.secretStoreRef.name=other")]:
             self.assertIn("backup requires", run_helm_expect_failure(args + ["-n", ns, "--set", "database.backup.phase=active" + override]))
@@ -244,8 +282,8 @@ class SecuritySbomChartsTests(unittest.TestCase):
 
         # ExternalSecrets contract (external-secrets.io/v1, Orphan + Retain, wave -2)
         es_list = [d for d in docs if d.get("kind") == "ExternalSecret"]
-        self.assertNotIn("backup", cluster["spec"])
-        self.assertFalse(any(d["kind"] == "ScheduledBackup" for d in docs))
+        self.assertIn("backup", cluster["spec"])
+        self.assertEqual(sum(d["kind"] == "ScheduledBackup" for d in docs), 1)
         self.assertEqual(len(es_list), 3)
         es_by_name = {d["metadata"]["name"]: d for d in es_list}
         self.assertEqual(set(es_by_name), {"dependency-track-db-app", "dependency-track-kek", "dependency-track-backup-s3"})
