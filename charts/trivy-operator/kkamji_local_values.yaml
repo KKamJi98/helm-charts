@@ -39,6 +39,9 @@ trivy-operator:
       release: kube-prometheus-stack
 
   trivy:
+    # Shared by trivy-server and scan jobs. Keep the ClientServer pair in lockstep.
+    image:
+      tag: "0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36"
     # builtInTrivyServer=true overrides trivy.mode to ClientServer and wires serverURL automatically.
     slow: true
     severity: HIGH,CRITICAL

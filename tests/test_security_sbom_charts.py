@@ -410,6 +410,11 @@ class SecuritySbomChartsTests(unittest.TestCase):
         self.assertEqual(trivy_cfg["data"]["trivy.mode"], "ClientServer")
         self.assertEqual(trivy_cfg["data"]["trivy.severity"], "HIGH,CRITICAL")
         sts = next(d for d in docs if d.get("kind") == "StatefulSet" and d["metadata"]["name"] == "trivy-server")
+        tag = "0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36"
+        self.assertEqual(trivy_cfg["data"]["trivy.tag"], tag)
+        self.assertEqual(trivy_cfg["data"]["trivy.repository"], "mirror.gcr.io/aquasec/trivy")
+        self.assertEqual(sts["spec"]["replicas"], 1)
+        self.assertEqual(sts["spec"]["template"]["spec"]["containers"][0]["image"], f"mirror.gcr.io/aquasec/trivy:{tag}")
         self.assertFalse(sts["spec"]["template"]["spec"].get("tolerations"))
         operator_cfg = next(d for d in docs if d.get("kind") == "ConfigMap" and d["metadata"]["name"] == "trivy-operator")
         scan_affinity = json.loads(operator_cfg["data"]["scanJob.affinity"])
