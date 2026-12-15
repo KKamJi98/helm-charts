@@ -44,6 +44,11 @@ class HomelabResourceOptimizationTests(unittest.TestCase):
         )
         spec = speaker["spec"]["template"]["spec"]
         self.assertEqual([c["name"] for c in spec["containers"]], ["speaker"])
+        self.assertEqual(
+            spec["containers"][0]["image"],
+            "ghcr.io/kkamji98/metallb-speaker-security:v0.15.3-go1.27.5-20261216"
+            "@sha256:080baf060b2429946f9e62663b4ee81e652047c9883f59f1aece0cc586be1e93",
+        )
         self.assertEqual(spec.get("tolerations", []), [])
         self.assertEqual(
             spec["containers"][0]["resources"],
@@ -57,6 +62,11 @@ class HomelabResourceOptimizationTests(unittest.TestCase):
             for d in docs
             if d["kind"] == "Deployment"
             and d["metadata"]["name"] == "metallb-controller"
+        )
+        self.assertEqual(
+            ctrl["spec"]["template"]["spec"]["containers"][0]["image"],
+            "ghcr.io/kkamji98/metallb-controller-security:v0.15.3-go1.27.5-20261216"
+            "@sha256:f49e7e3f4c50972e80eb4c237483812d4651693649aab9fa97314db67a7f9bf3",
         )
         self.assertEqual(
             ctrl["spec"]["template"]["spec"]["containers"][0]["resources"],

@@ -1,6 +1,6 @@
 ---
 title: Homelab Kubernetes resource and non-HA optimization
-updated: 2026-12-12T21:22:25+09:00
+updated: 2026-12-16T08:34:33+09:00
 type: runbook
 status: current
 ---
@@ -19,6 +19,12 @@ Local Alloy image update: `v1.12.0` to `v1.22.1` by digest. The rendered config 
 The same Pod pins `prometheus-config-reloader` from `v0.81.0` to `v0.95.2`.
 The chart derives `metadata.labels[app.kubernetes.io/version]` from the first 63 hex characters of the pinned digest on the Alloy ServiceAccount, ConfigMap, ClusterRole, ClusterRoleBinding, Service and DaemonSet. Selectors and RBAC permissions do not change.
 Check reloads and log ingestion on both workers. Revert both pins together on failure.
+
+## MetalLB security rebuilds
+
+The linux/amd64 controller and speaker retain MetalLB `v0.15.3` (source `85bfb4f0e0d35090c514e1e5e1a21a8bbd253518`) and its original base layers. The controller, speaker, cp-tool and frr-metrics binaries were rebuilt with Go 1.27.5 and CGO disabled. Verify both unofficial GHCR builds with the homelab key described in [the security runbook](06_security-sbom-stack.md). Keep the existing memberlist configuration, L2 mode, ports, RBAC and CRDs.
+
+Check both speakers, a single L2 announcer for the existing gateway, webhook readiness and HTTPS reachability. Roll back both Quay images together if needed; doing so restores the affected Go binaries.
 
 ## 1. Live cluster audit findings (2026-11-23)
 
