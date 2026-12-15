@@ -48,8 +48,8 @@ spec:
     enablePodMonitor: false
   {{- if eq .Values.database.backup.phase "active" }}
   backup:
-    retentionPolicy: 30d
     barmanObjectStore:
+      serverName: dependency-track-db
       destinationPath: s3://kkamji-dependency-track-pg-backup/dependency-track
       s3Credentials:
         accessKeyId: {name: dependency-track-backup-s3, key: ACCESS_KEY_ID}

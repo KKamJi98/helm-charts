@@ -122,6 +122,8 @@
     "images/security-posture-publisher/**",
     "tests/test_security_sbom_charts.py",
     "tests/test_trivy_alert_rules.py",
+    "tests/test_dt_backup_alerts.py",
+    "examples/dependency-track-recovery.yaml.in",
     ".github/workflows/build-security-posture-publisher.yml",
     ".github/workflows/security-sbom-lint.yml"
   ],
