@@ -1,6 +1,6 @@
 ---
 title: Homelab security and SBOM stack
-updated: 2026-12-15T01:47:09+09:00
+updated: 2026-12-15T13:34:16+09:00
 type: architecture
 status: current
 ---
@@ -11,7 +11,7 @@ status: current
 
 This is the target architecture for the `kkamji-lab` SBOM testbed. Stages 1 through 4 are enabled in GitOps. Custom runtime components use Rust.
 
-- **Tier 1 - Central SBOM ledger (`charts/dependency-track`)**: OWASP Dependency-Track v5 (`5.2.3`, upstream Helm chart `2.11.0`, digest-pinned GHCR images) backed by a dedicated CloudNativePG PostgreSQL 18.4 instance (`dependency-track-db`, `20Gi` `local-path`, `pg_trgm` extension) in the `security` namespace. The platform release workflow generates CycloneDX SBOMs with Syft after promotion. Once enabled, the upload job sends them to `https://sbom.kkamji.net` (Envoy Gateway `envoy-gateway-system/kkamji`, listener `https`, `/api` -> `dependency-track-api-server:8080`, `/` -> `dependency-track-frontend:8080`).
+- **Tier 1 - Central SBOM ledger (`charts/dependency-track`)**: OWASP Dependency-Track v5 (`5.2.3`, upstream Helm chart `2.11.0`, digest-pinned GHCR images) backed by a dedicated CloudNativePG PostgreSQL 18.7 instance (`dependency-track-db`, `20Gi` `local-path`, `pg_trgm` extension) in the `security` namespace. The platform release workflow generates CycloneDX SBOMs with Syft after promotion. Once enabled, the upload job sends them to `https://sbom.kkamji.net` (Envoy Gateway `envoy-gateway-system/kkamji`, listener `https`, `/api` -> `dependency-track-api-server:8080`, `/` -> `dependency-track-frontend:8080`).
 - **Tier 2 - Runtime cluster verification (`charts/trivy-operator`, `charts/tetragon`)**:
   - `charts/trivy-operator` (v0.38.1) runs in runtime-only mode (`sbomGenerationEnabled: false`, `builtInTrivyServer: true` -> `ClientServer` mode, `severity: HIGH,CRITICAL`). Disabling `SbomReport` CRDs removes etcd MVCC pressure on `k8s-m1` while preserving continuous `VulnerabilityReport`, `ExposedSecretReport`, `ConfigAuditReport`, and `RbacAssessmentReport` checks for deployed pods.
   - Keep chart 0.38.1 and operator 0.36.1. Pin the shared `trivy.image.tag` to the 0.77.0 index digest (scanner version used by upstream chart 0.39.0). This changes the built-in server and scan job ConfigMap together, not RBAC or the 5Gi PVC. Local linux/amd64 comparison: CVE-2026-111497 cleared; two HIGH package findings remain. Check server readiness, scanner version reporting and a fresh scan job after any rollout. A stale operator config or an in-flight old job can temporarily mix versions. Revert the shared pin as a unit if needed.
@@ -33,7 +33,7 @@ Rendered steady-state resources and rollout peak budget (`security` namespace):
 
 | Component | Placement | CPU req | Memory req / lim | Storage / Rollout Notes |
 |---|---|---:|---:|---|
-| `dependency-track-db` (CNPG PG 18.4) | 1 worker (`k8s-w1` pref) | 150m | 512Mi / 1536Mi | `20Gi` `local-path`, `pg_trgm`, `Prune=false,Delete=false`, `sync-wave: "-1"` |
+| `dependency-track-db` (CNPG PG 18.7) | 1 worker (`k8s-w1` pref) | 150m | 512Mi / 1536Mi | `20Gi` `local-path`, `pg_trgm`, `Prune=false,Delete=false`, `sync-wave: "-1"` |
 | `dependency-track-api-server` (v5.2.3 monolith) | 1 worker (`k8s-w1` pref) | 250m | 1Gi / 2Gi | `5Gi` `local-path`, `maxSurge: 0` (no double-RAM upgrade spike), `MaxRAMPercentage=70.0` |
 | `dependency-track-frontend` (v5.2.3) | 1 worker (`k8s-w1` pref) | 20m | 64Mi / 192Mi | Relative `API_BASE_URL=""` over `sbom.kkamji.net` |
 | `trivy-operator` | 1 worker (`k8s-w1` pref) | 50m | 150Mi / 512Mi | `sbomGenerationEnabled: false`, `scanJobsConcurrentLimit: 1`, excludes `ci-pr,ci-full` |

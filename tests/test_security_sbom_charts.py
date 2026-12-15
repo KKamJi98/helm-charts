@@ -23,8 +23,8 @@ EXPECTED_DT_FRONTEND_IMAGE = (
     "@sha256:14520c3742eecb1cb20d76824468264db56c40ead217445ac57a558c68b2d2a3"
 )
 EXPECTED_CNPG_IMAGE = (
-    "ghcr.io/cloudnative-pg/postgresql:18.4-system-trixie"
-    "@sha256:42708a75345b7a48fdd9257b071830783a97fd228529196b6313187a7198e185"
+    "ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie"
+    "@sha256:12865265f2a0f5bb63c3acd644bc8dc6c3bdf688e7c8a6cf77978d69bfbfca28"
 )
 
 
