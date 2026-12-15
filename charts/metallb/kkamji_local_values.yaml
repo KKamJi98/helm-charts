@@ -5,6 +5,9 @@
 # -112Mi on workers) and sets bounded Burstable resources from 7d metrics.
 metallb:
   controller:
+    image:
+      repository: ghcr.io/kkamji98/metallb-controller-security
+      tag: "v0.15.3-go1.27.5-20261216@sha256:f49e7e3f4c50972e80eb4c237483812d4651693649aab9fa97314db67a7f9bf3"
     resources:
       requests:
         cpu: 5m
@@ -12,6 +15,9 @@ metallb:
       limits:
         memory: 256Mi
   speaker:
+    image:
+      repository: ghcr.io/kkamji98/metallb-speaker-security
+      tag: "v0.15.3-go1.27.5-20261216@sha256:080baf060b2429946f9e62663b4ee81e652047c9883f59f1aece0cc586be1e93"
     tolerateMaster: false
     frr:
       enabled: false
