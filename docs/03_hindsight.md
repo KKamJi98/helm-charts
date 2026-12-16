@@ -1,6 +1,6 @@
 ---
 title: Private Hindsight deployment and operations
-updated: 2026-12-06T11:50:00+09:00
+updated: 2026-12-17T02:47:10+09:00
 type: runbook
 status: current
 ---
@@ -8,6 +8,12 @@ status: current
 # 개인용 Hindsight
 
 ## 상태와 범위
+
+### 1.3.2 배포와 복구
+
+[1.3.2](https://github.com/hindsightai/hindsight/releases/tag/v1.3.2)는 동시 저장 시 공유 행의 잠금 순서를 고정합니다. API와 Control Plane 이미지 및 vendored chart를 함께 갱신합니다. 추출 모델과 동시 호출 한도는 유지합니다.
+
+배포 전에 각 bank의 transfer ZIP을 비공개 경로에 저장하고 크기와 CRC를 확인합니다. 단일 API가 재시작하는 동안 조회가 잠시 실패할 수 있습니다. 자동 동기화 후 모델 Job 완료, StatefulSet과 Control Plane readiness, 기존 bank 문서 수, 합성 bank의 저장 완료와 회상을 확인합니다. 문제가 생기면 DB migration 호환성을 먼저 확인하고 업그레이드 커밋만 Git에서 되돌립니다. 기존 PVC와 인증 상태는 유지합니다.
 
 ### 모카(ChatGPT) 읽기 전용 recall 연동
 
@@ -63,9 +69,9 @@ GPT Dots(모카)와 Grok Bot이 `personal_shared`를 읽기(`recall`)와 쓰기(
 
 | 구성 | 고정값과 이유 |
 |---|---|
-| API/worker/DB | 공식 AIO 이미지 `ghcr.io/vectorize-io/hindsight:1.3.1@sha256:b664c5365079f9c782f89d1bbe765709534c973bf02bd60c8f1fdcca9625aba3`(index digest), embedded pg0. 1.3.1은 authlib 1.9.1, dnspython 2.9.2, joserfc 1.7.7을 이미 포함하므로 1.1.0용 [보안 파생 이미지](../images/hindsight-security/README.md)는 더 쓰지 않습니다(2026-12-06). 파생 이미지 recipe는 1.1.0 rollback 근거로 남깁니다. |
-| UI | upstream Hindsight chart `1.3.1`, alias `server`의 Control Plane(CP). [values](../charts/hindsight/values.yaml)의 별도 공식 digest를 사용합니다. |
-| vendor | [hindsight-1.3.1.tgz](../charts/hindsight/charts/hindsight-1.3.1.tgz), SHA256 `e353c1afbba293085a1933d8b4f8b3c94493309f0cef1318ded13971be9b8bdc`. Chart.lock의 dependency digest와 archive checksum은 서로 다른 값입니다. |
+| API/worker/DB | 공식 AIO 이미지 `ghcr.io/vectorize-io/hindsight:1.3.2@sha256:ca6b4698ea4ce9f1df45cd539fa3f558939ac4a6e6917af0f4c5c0603ec94272`(index digest), embedded pg0. 1.3.1은 authlib 1.9.1, dnspython 2.9.2, joserfc 1.7.7을 이미 포함하므로 1.1.0용 [보안 파생 이미지](../images/hindsight-security/README.md)는 더 쓰지 않습니다(2026-12-06). 파생 이미지 recipe는 1.1.0 rollback 근거로 남깁니다. |
+| UI | upstream Hindsight chart `1.3.2`, alias `server`의 Control Plane(CP). [values](../charts/hindsight/values.yaml)의 별도 공식 digest를 사용합니다. |
+| vendor | [hindsight-1.3.2.tgz](../charts/hindsight/charts/hindsight-1.3.2.tgz), SHA256 `39a64dbb717662a2d87dd4bfc8e23b059ca9545f978cc931406c2edb87e31551`. Chart.lock의 dependency digest와 archive checksum은 서로 다른 값입니다. |
 | writer | API StatefulSet 1 replica, OrderedReady. upstream API Deployment/독립 worker/PostgreSQL은 비활성입니다. surge, 강제 Pod 삭제나 병렬 OAuth writer를 허용하지 않습니다. |
 | PVC | `hindsight-data` 8Gi(DB), `hindsight-chatgpt` 1Gi(auth), `hindsight-models` 2Gi(model). `local-path`, 선택 노드 `k8s-w2`입니다. |
 | 리소스 (2026-11-23 최적화) | 7일 Prometheus 실측(API P95 75.4m/2001Mi, Max 153.6m/2063Mi; CP Max 1.1m/75.1Mi) 기준으로 `kkamji_local_values.yaml`에서 API를 `150m/2Gi` req, `2/4Gi` lim으로, Control Plane을 `10m/96Mi` req, `500m/256Mi` lim으로 조정했습니다([최적화 기준](07_homelab-resource-optimization.md)). embedded pg0와 E5 모델을 위해 API 2Gi 메모리 request는 유지합니다. |

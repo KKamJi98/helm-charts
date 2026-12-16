@@ -26,12 +26,12 @@ MOKA_CLOSED_FILTER = "hindsight-moka-recall-closed"
 REPO = "intfloat/multilingual-e5-small"
 REVISION = "614241f622f53c4eeff9890bdc4f31cfecc418b3"
 API_IMAGE = (
-    "ghcr.io/vectorize-io/hindsight:1.3.1@sha256:"
-    "b664c5365079f9c782f89d1bbe765709534c973bf02bd60c8f1fdcca9625aba3"
+    "ghcr.io/vectorize-io/hindsight:1.3.2@sha256:"
+    "ca6b4698ea4ce9f1df45cd539fa3f558939ac4a6e6917af0f4c5c0603ec94272"
 )
 CP_IMAGE = (
-    "ghcr.io/vectorize-io/hindsight-control-plane:1.3.1@sha256:"
-    "f3ebcf07073f7e18345907b8ee0776066f05ae46b40f01af3568fe0db217532c"
+    "ghcr.io/vectorize-io/hindsight-control-plane:1.3.2@sha256:"
+    "4e2af48cd2d8c5df6769e4b8d99a45e12840818ed6be7f4b17769a5dfdf1c63f"
 )
 MODEL_HASHES = {
     "config.json": "69137736cab8b8903a07fe8afaafdda25aac55415a12a55d1bffa9f581abf959",
@@ -792,7 +792,7 @@ class ChartTests(unittest.TestCase):
     def test_unsafe_runtime_and_upstream_defaults_fail_closed(self):
         overrides = (
             "runtime.image=ghcr.io/vectorize-io/hindsight:latest",
-            "runtime.image=ghcr.io/vectorize-io/hindsight:1.3.1@sha256:" + "d" * 64,
+            "runtime.image=ghcr.io/vectorize-io/hindsight:1.3.2@sha256:" + "d" * 64,
             "runtime.image=ghcr.io/vectorize-io/hindsight:1.1.0@sha256:"
             "50311d02b4d5d2b7c5242bd336edf8735df8374eaad496a92f49c83b37d2aa06",
             "runtime.image=ghcr.io/kkamji98/hindsight-security:1.1.0-20261029@sha256:"
@@ -922,16 +922,16 @@ class ChartTests(unittest.TestCase):
                 self.assertEqual(host in https_hosts, expected)
 
     def test_vendored_upstream_archive_pin(self):
-        archive = CHART / "charts/hindsight-1.3.1.tgz"
+        archive = CHART / "charts/hindsight-1.3.2.tgz"
         self.assertEqual(
             hashlib.sha256(archive.read_bytes()).hexdigest(),
-            "e353c1afbba293085a1933d8b4f8b3c94493309f0cef1318ded13971be9b8bdc",
+            "39a64dbb717662a2d87dd4bfc8e23b059ca9545f978cc931406c2edb87e31551",
         )
         dependency = yaml.safe_load((CHART / "Chart.yaml").read_text())["dependencies"][
             0
         ]
         self.assertEqual(dependency["repository"], "oci://ghcr.io/vectorize-io/charts")
-        self.assertEqual(str(dependency["version"]), "1.3.1")
+        self.assertEqual(str(dependency["version"]), "1.3.2")
         locked = yaml.safe_load((CHART / "Chart.lock").read_text())["dependencies"][0]
         self.assertEqual(locked["repository"], dependency["repository"])
         self.assertEqual(str(locked["version"]), str(dependency["version"]))

@@ -1,6 +1,6 @@
 dependencies:
 - name: hindsight
   repository: oci://ghcr.io/vectorize-io/charts
-  version: 1.3.1
-digest: sha256:9601f9ee93530b98be97538db68c2464dcdd7a8cee63ce398240d09cece10db8
-generated: "2026-12-05T18:36:43.878886-08:00"
+  version: 1.3.2
+digest: sha256:5011db287013925af2596cfda0164ee16cb4568dfcc9273c0c76d935585f9816
+generated: "2026-12-17T02:46:50.037313+09:00"
