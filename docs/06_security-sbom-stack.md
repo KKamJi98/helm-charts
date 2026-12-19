@@ -1,6 +1,6 @@
 ---
 title: Homelab security and SBOM stack
-updated: 2026-12-19T14:06:50+09:00
+updated: 2026-12-19T14:24:07+09:00
 type: architecture
 status: current
 ---
@@ -15,6 +15,37 @@ Recreate rollout. Compare Critical report counts and `trivy_vulnerability_id` be
 switching rules. The dedicated `notification=trivy-event` warning route uses the existing
 Discord destination. Event expiry does not send a resolved message. Revert event rules
 before reverting the route and metric input. No scanner exceptions or new credentials.
+
+### Critical state changes
+
+`homelab.security.trivy-events` runs every 30s. Stable identity uses namespace,
+controller (or kind/name), container, vulnerability ID and package. Changing a
+ReplicaSet under the same Deployment does not create a new affected workload.
+A new or recovered state needs 31 consecutive observations spanning 15 minutes.
+A new nonempty `fixed_version` for a confirmed finding gets a separate 2-minute
+check after confirmation, even if the version first appeared while pending.
+This is scanner evidence, not an upstream release watcher. A missing positive report
+blocks recovery even when a peer is clean. A replacement ReplicaSet needs a clean
+successor and both desired and actual old replica counts at zero. Without that
+retirement evidence, recovery can remain unconfirmed. If detail counts disagree
+with a positive summary for 15m,
+`TrivyCriticalDetailMissing` goes through the regular warning route.
+
+Compare to the last confirmation in a rolling 12h window ending 10m ago. Events
+expire without automatic recovery notifications. Only a covered clean transition
+sends `TrivyCriticalRecovered`. On initial rollout, collect detail for at least
+12 minutes first. Match past reports with their owners at the same historical instant.
+A 26-minute raw offset bridges the first 15m + 10m event window
+when there is no recorded state yet. Old aggregate alert expiry can produce one
+legacy resolved notification even if findings remain. Do not interpret this as a fix.
+After long outages or loss of history, pending findings can notify again.
+
+`TrivyCriticalWeekly` groups current findings (including pending) on Mondays 09:00-09:10
+KST using a shared Alertmanager group. No report is sent when the list is empty or
+monitoring is unavailable for the whole window. Check rule health, comparison of
+`trivy:critical:detail` with reports, and the existing `TrivyOperatorScrapeDown`
+and `TrivyExposedSecretDetected` rules after sync. Revert the policy change first
+to restore the aggregate alert; keep the event receiver through group expiry.
 
 ## Architecture summary
 

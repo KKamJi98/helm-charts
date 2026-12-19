@@ -489,7 +489,7 @@ class SecuritySbomChartsTests(unittest.TestCase):
         self.assertIn("kind: PrometheusRule", rendered)
         self.assertIn("TrivyCriticalVulnerabilityDetected", rendered)
         rules = next(d for d in yaml.safe_load_all(rendered) if d and d["kind"] == "PrometheusRule")
-        alerts = {r["alert"]: r for g in rules["spec"]["groups"] for r in g["rules"]}
+        alerts = {r["alert"]: r for g in rules["spec"]["groups"] for r in g["rules"] if "alert" in r}
         for fmt, names in {
             "%.0f": ("TrivyCriticalVulnerabilityDetected", "DependencyTrackWorkflowFailures",
                      "TetragonEnforcementSigkill"),

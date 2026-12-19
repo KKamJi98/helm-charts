@@ -14,13 +14,12 @@ import test_grafana_pvc_preparation as prep
 ROOT = Path(__file__).resolve().parents[1]
 ORACLE = json.loads((ROOT / 'tests/fixtures/keycloak-consumers/main9a.json').read_text())
 # Preserve the immutable main9a storage/crypto and other-chart oracles. Only the
-# monitoring whole-render counts/hashes change for the Job alert relocation;
-# test_kube_job_failed_rules verifies its exact delta against immutable fc09262.
+# monitoring whole-render hashes reflect the Job rule move and Trivy event route.
 MONITORING_JOB_FAILED_ORACLE = {
     'local': {'count': 132, 'objectsSha256':
-              'a200a3a8a5f4db60f8fdb0ca612fe9842756498cc52aa60005780fdcb6d33efb'},
+              '1a93003dc2a8b93cf9041738d9ce74d8807054da59a76cdeae676de2d3794a4f'},
     'includeCRDs': {'count': 142, 'objectsSha256':
-                    '2442aafd39e7a82294c76cea10fa2fc5486d4a635dd2bd2ea0f8e0977dbbb807'},
+                    '241a8af38fd207f9ab89411b2ee1400a6c3848ee1f2f94883e6241dd5124aa0b'},
 }
 SSO_DEFAULTS = {
     'backendTLSReady': False,

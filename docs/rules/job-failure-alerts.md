@@ -1,6 +1,6 @@
 ---
 title: Job failure alert recovery exception
-updated: 2026-12-19T14:06:50+09:00
+updated: 2026-12-19T14:24:07+09:00
 type: runbook
 status: current
 ---
@@ -12,6 +12,8 @@ status: current
 The Trivy event route updates the local Grafana whole-render hashes only for
 `alertmanager-discord-ces`. `KubeJobFailed` does not carry `notification=trivy-event`;
 its existing warning delivery and recovery conditions stay unchanged.
+The Keycloak composition checks also include this exact routing delta in the
+132-object and 142-object monitoring renders. The Job expression stays fixed.
 
 The Argo CD comparison checks the exact five-minute Degraded trigger before normalizing that field to the historical baseline.
 The Rollouts installer check in `test_keycloak_current_main.py` is scoped to

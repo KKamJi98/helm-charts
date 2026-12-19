@@ -9,19 +9,124 @@ metadata:
     app.kubernetes.io/part-of: homelab-security
 spec:
   groups:
+    - name: homelab.security.trivy-events
+      interval: 30s
+      rules:
+        # Keep stable controller identities through rolling updates. Unowned resources retain kind/name.
+        # Use the controller and report at the same instant for the startup baseline.
+        {{- range $suffix, $offset := dict "" "" "_seed" " offset 26m" }}
+        - record: trivy:report:owner{{ $suffix }}
+          expr: >-
+            group by (namespace, resource_kind, resource_name, workload) (
+              label_join(
+                label_replace(label_replace(kube_replicaset_owner{owner_kind="Deployment",owner_is_controller="true"}{{ $offset }}, "resource_name", "$1", "replicaset", "(.+)"), "resource_kind", "ReplicaSet", "", "")
+                or label_replace(label_replace(kube_job_owner{owner_kind="CronJob",owner_is_controller="true"}{{ $offset }}, "resource_name", "$1", "job_name", "(.+)"), "resource_kind", "Job", "", "")
+                or label_replace(label_replace(kube_pod_owner{owner_is_controller="true",owner_name!=""}{{ $offset }}, "resource_name", "$1", "pod", "(.+)"), "resource_kind", "Pod", "", ""),
+                "workload", "/", "owner_kind", "owner_name")
+            )
+        - record: trivy:report:workload{{ $suffix }}
+          expr: >-
+            group by (namespace, name, container_name, workload, resource_name, resource_kind) (
+              (trivy_image_vulnerabilities{severity="Critical"}{{ $offset }}
+                * on(namespace, resource_kind, resource_name) group_left(workload) trivy:report:owner{{ $suffix }})
+              or on(namespace, name)
+              label_join(trivy_image_vulnerabilities{severity="Critical"}{{ $offset }}, "workload", "/", "resource_kind", "resource_name")
+            )
+        - record: trivy:critical:source{{ $suffix }}
+          expr: >-
+            group by(namespace, name, container_name, workload, resource_kind, resource_name, vuln_id, resource, fixed_version) (
+              (trivy_vulnerability_id{severity="Critical",vuln_id!="",resource!=""}{{ $offset }} == 1)
+              * on(namespace, name, container_name) group_left(workload) trivy:report:workload{{ $suffix }}
+            )
+        - record: trivy:critical:detail{{ $suffix }}
+          expr: group without(name, resource_kind, resource_name) (trivy:critical:source{{ $suffix }})
+        {{- end }}
+        - record: trivy:critical:incomplete
+          expr: >-
+            (max by(namespace, name) (trivy_image_vulnerabilities{severity="Critical"}) > 0)
+            unless on(namespace, name) (
+              max by(namespace, name) (trivy_image_vulnerabilities{severity="Critical"})
+              == count by(namespace, name) (trivy_vulnerability_id{severity="Critical",vuln_id!="",resource!=""} == 1)
+            )
+        - record: trivy:critical:covered
+          expr: >-
+            group by(namespace, container_name, workload) (trivy:report:workload)
+            unless on(namespace, container_name, workload) (trivy:report:workload and on(namespace, name) trivy:critical:incomplete)
+        # Missing positive reports block recovery even if another replica is clean.
+        # Permit a replaced ReplicaSet only when desired and actual counts are both zero.
+        - record: trivy:critical:unverified
+          expr: >-
+            (present_over_time(trivy:critical:source[12h])
+              unless on(namespace, name, container_name, workload) trivy:report:workload)
+            unless on(namespace, resource_kind, resource_name)
+              label_replace(label_replace(
+                (kube_replicaset_spec_replicas == 0) and on(namespace, replicaset) (kube_replicaset_status_replicas == 0),
+                "resource_name", "$1", "replicaset", "(.+)"), "resource_kind", "ReplicaSet", "", "")
+        - record: trivy:critical:present
+          expr: group without(fixed_version) (trivy:critical:detail)
+        # A missing report is unknown, never zero. Keep evidence across short scrape gaps.
+        - record: trivy:critical:state
+          expr: >-
+            (trivy:critical:present or
+              ((0 * present_over_time(trivy:critical:present[12h]) and on(namespace, container_name, workload) trivy:critical:covered)
+                unless on(namespace, container_name, workload, vuln_id, resource) trivy:critical:unverified))
+            and on() (max(up{job="trivy-operator"}) == 1)
+        # 31 consecutive 30-second observations spanning the full 15 minutes.
+        - record: trivy:critical:confirmed
+          expr: >-
+            (min_over_time(trivy:critical:state[15m30s]) == max_over_time(trivy:critical:state[15m30s]))
+            and (count_over_time(trivy:critical:state[15m30s]) >= 31)
+        - record: trivy:critical:previous
+          expr: >-
+            last_over_time(trivy:critical:confirmed[12h] offset 10m)
+            or (group without(fixed_version) (trivy:critical:detail_seed)
+                unless present_over_time(trivy:critical:state[12h] offset 26m))
+        - record: trivy:critical:fix
+          expr: >-
+            trivy:critical:detail{fixed_version!=""}
+            and ignoring(fixed_version) (last_over_time(trivy:critical:confirmed[12h]) == 1)
+        - alert: TrivyCriticalVulnerabilityDetected
+          expr: >-
+            (trivy:critical:confirmed == 1) unless (trivy:critical:previous == 1)
+          labels: {severity: warning, category: sbom, notification: trivy-event}
+          annotations:
+            summary: 'Critical 탐지 - {{ `{{ $labels.vuln_id }}` }}'
+            description: '{{ `{{ $labels.namespace }}/{{ $labels.workload }}/{{ $labels.container_name }} - {{ $labels.resource }} ({{ $value | printf "%.0f" }}건, 15분 지속)` }}'
+        - alert: TrivyCriticalRecovered
+          expr: (trivy:critical:confirmed == 0) and (trivy:critical:previous == 1)
+          labels: {severity: warning, category: sbom, notification: trivy-event}
+          annotations:
+            summary: 'Critical 해소 - {{ `{{ $labels.vuln_id }}` }}'
+            description: '{{ `{{ $labels.namespace }}/{{ $labels.workload }}/{{ $labels.container_name }} - {{ $labels.resource }}: 정상 보고서에서 15분간 미탐지` }}'
+        - alert: TrivyCriticalFixAvailable
+          expr: >-
+            trivy:critical:fix
+            unless present_over_time(trivy:critical:fix[12h] offset 10m)
+            unless (trivy:critical:detail_seed unless ignoring(fixed_version) present_over_time(trivy:critical:state[12h] offset 26m))
+          for: 2m
+          labels: {severity: warning, category: sbom, notification: trivy-event}
+          annotations:
+            summary: 'Critical 수정 버전 확인 - {{ `{{ $labels.vuln_id }}` }}'
+            description: '{{ `{{ $labels.namespace }}/{{ $labels.workload }}/{{ $labels.container_name }} - {{ $labels.resource }}: {{ $labels.fixed_version }}` }}'
+        # Monday 00:00 UTC = 09:00 KST. One grouped notification, no expiry message.
+        - alert: TrivyCriticalWeekly
+          expr: >-
+            count by(cve) (label_replace(trivy:critical:present, "cve", "$1", "vuln_id", "(.+)"))
+            and on() (day_of_week() == 1) and on() (hour() == 0) and on() (minute() < 10)
+          labels: {severity: warning, category: sbom, notification: trivy-event}
+          annotations:
+            summary: '주간 미해결 Critical'
+            description: '{{ `{{ $labels.cve }} - 컨테이너와 패키지 조합 {{ $value | printf "%.0f" }}건` }}'
+        - alert: TrivyCriticalDetailMissing
+          expr: sum(trivy:critical:incomplete) > 0
+          for: 15m
+          labels: {severity: warning, category: sbom}
+          annotations:
+            summary: 'Trivy Critical 상세 지표 불일치'
+            description: '{{ `상세 내역이 불완전한 보고서에서 Critical {{ $value | printf "%.0f" }}건. 원본 보고서를 확인하세요.` }}'
+
     - name: homelab.security.sbom
       rules:
-        - alert: TrivyCriticalVulnerabilityDetected
-          expr: sum(trivy_image_vulnerabilities{severity="Critical"}) > 0
-          for: 15m
-          labels:
-            severity: warning
-            category: sbom
-          annotations:
-            summary: "Critical CVEs detected in kkamji-lab workloads"
-            description: "{{ print `{{ $value | printf \"%.0f\" }}` }} Critical vulnerabilities are currently reported by Trivy Operator across cluster images."
-            dashboard_url: "https://grafana.kkamji.net/d/homelab-security-sbom"
-
         - alert: TrivyExposedSecretDetected
           expr: >-
             sum(
