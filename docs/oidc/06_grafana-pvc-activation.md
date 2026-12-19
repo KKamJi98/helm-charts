@@ -1,6 +1,6 @@
 ---
 title: Grafana native PVC activation candidate
-updated: 2026-12-13T21:18:28+09:00
+updated: 2026-12-19T14:06:50+09:00
 type: runbook
 status: current
 ---
@@ -8,6 +8,10 @@ status: current
 # Grafana native PVC activation candidate
 
 ## Monitoring regression updates
+
+The Trivy event route changes only the Alertmanager configuration in
+`alertmanager-discord-ces` against `605a9f6`. Local whole-render hashes change
+with and without CRDs. Grafana Pod, storage, SSO and default hashes stay fixed.
 
 The local `k8s-sidecar` patch (`2.14.1` to `2.14.3`) replaces the single Grafana Pod. Expect a `Recreate` interruption; keep the same PVC and verify dashboard and datasource provisioning after restart.
 

@@ -1,6 +1,6 @@
 ---
 title: Grafana PVC preparation only
-updated: 2026-12-13T21:18:28+09:00
+updated: 2026-12-19T14:06:50+09:00
 type: runbook
 status: current
 ---
@@ -8,6 +8,10 @@ status: current
 # Grafana PVC preparation only
 
 ## Monitoring regression updates
+
+The Trivy event route changes only the Alertmanager configuration in
+`alertmanager-discord-ces` against `605a9f6`. Local whole-render hashes change
+with and without CRDs. Grafana Pod, storage, SSO and default hashes stay fixed.
 
 Local Grafana sidecar patch: verify both `2.14.3` image digests before restoring only those two `2.14.1` references for the original preparation hashes. The default profile is unchanged.
 

@@ -23,9 +23,9 @@ trivy-operator:
     vulnerabilityScannerScanOnlyCurrentRevisions: true
     configAuditScannerScanOnlyCurrentRevisions: true
 
-    # Export severity summary metrics to Prometheus without high-cardinality per-CVE labels.
+    # Retain severity totals; restrict per-finding storage at the ServiceMonitor.
     metricsFindingsEnabled: true
-    metricsVulnIdEnabled: false
+    metricsVulnIdEnabled: true
     metricsExposedSecretInfo: true
     metricsConfigAuditInfo: false
     metricsRbacAssessmentInfo: false
@@ -35,6 +35,11 @@ trivy-operator:
 
   serviceMonitor:
     enabled: true
+    endpointAdditionalProperties:
+      metricRelabelings:
+        - action: drop
+          sourceLabels: [__name__, severity]
+          regex: 'trivy_vulnerability_id;(High|Medium|Low|Unknown)'
     labels:
       release: kube-prometheus-stack
 

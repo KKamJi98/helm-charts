@@ -15,12 +15,12 @@ import test_grafana_pvc_preparation as prep
 # Pristine 9c8ea6fb84e474095a62c34013d5644f7fa5d0f6, Helm 4.2.1,
 # Kube 1.36.1, monitoring, --skip-tests --include-crds. Default alone uses FIXTURE.
 # Default goldens and all Grafana Deployment/Pod hashes remain unchanged.
-# Local whole-render goldens additionally include the verified Job alert rule move.
+# Local whole-render goldens include the Job alert rule move and Trivy event route.
 ARGO_GOLDENS = {
     False: (132, "06d9dbd91278b3e4d92727b1a1ced777f4556ea413ab531e6acec35f6309f9cd",
             "8c94924add936fe5fe34b8fb0cc01917a9fb96fbad76bcfdf786c355f436451a"),
-    True: (141, "7d801e02aa9f4ea160274384c60a4ca2df73538e113dc5b66f5be27f0254cad0",
-           "9dbcfb0a4ce7058bd5a341af523e7a3de6b74554867e0ae15efff37f4acfca53"),
+    True: (141, "8f1602f98318de47b847552c2c9b56fb8575ac696cedf9a0d9f5160dbc0d892b",
+           "9132fe1f8f1b5a34d8ae5c6d27bfe8092faebae9cc04724167c7eddc8771d92a"),
 }
 CLAIM = '{{ include "grafana.fullname" . }}'
 ACTIVE_STORAGE = {"name": "storage", "persistentVolumeClaim": {"claimName": "kube-prometheus-stack-grafana"}}

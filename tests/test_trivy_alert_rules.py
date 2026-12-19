@@ -83,3 +83,36 @@ class TrivyRules(unittest.TestCase):
             tool = os.environ.get("PROMTOOL_BIN", "promtool")
             subprocess.run([tool, "check", "rules", "rules.yaml"], check=True, cwd=tmp, timeout=60)
             subprocess.run([tool, "test", "rules", "cases.yaml"], check=True, cwd=tmp, timeout=60)
+
+class CriticalChanges(unittest.TestCase):
+    @staticmethod
+    def render(chart, namespace, template=None):
+        root = ROOT / "charts" / chart
+        args = [os.environ.get("HELM_BIN", "helm"), "template", chart, str(root), "-n", namespace,
+                "-f", str(root / "kkamji_local_values.yaml")]
+        if template:
+            args += ["--show-only", "templates/" + template]
+        return [d for d in yaml.safe_load_all(subprocess.check_output(args, text=True)) if d]
+
+    def test_critical_detail_only(self):
+        docs = self.render("trivy-operator", "security")
+        config, = [d["data"] for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "trivy-operator-config"]
+        self.assertEqual(config["OPERATOR_METRICS_VULN_ID_ENABLED"], "true")
+        sm, = [d for d in docs if d["kind"] == "ServiceMonitor"]
+        self.assertEqual(sm["spec"]["endpoints"][0]["metricRelabelings"], [{
+            "action": "drop", "sourceLabels": ["__name__", "severity"],
+            "regex": "trivy_vulnerability_id;(High|Medium|Low|Unknown)"}])
+
+    def test_event_route_is_not_a_recovery(self):
+        ces, = self.render("kube-prometheus-stack", "monitoring", "alertmanager-discord-ces.yaml")
+        text = ces["spec"]["externalSecretSpec"]["target"]["template"]["data"]["alertmanager.yaml"]
+        cfg = yaml.safe_load(text)
+        routes = cfg["route"]["routes"]
+        self.assertEqual(routes[-2]["receiver"], "discord-trivy-events")
+        self.assertEqual(routes[-2]["matchers"], ['severity = "warning"', 'notification = "trivy-event"'])
+        self.assertEqual(routes[-1]["receiver"], "discord-warning")
+        receivers = {r["name"]: r["discord_configs"][0] for r in cfg["receivers"] if "discord_configs" in r}
+        event = receivers["discord-trivy-events"]
+        self.assertFalse(event["send_resolved"])
+        self.assertTrue(receivers["discord-warning"]["send_resolved"])
+        self.assertEqual(event["webhook_url"], receivers["discord-warning"]["webhook_url"])

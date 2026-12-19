@@ -1,6 +1,6 @@
 ---
 title: Staged Keycloak consumer SSO
-updated: 2026-12-17T02:47:10+09:00
+updated: 2026-12-19T14:06:50+09:00
 type: architecture
 status: current
 ---
@@ -8,6 +8,10 @@ status: current
 # Staged Keycloak consumer SSO
 
 ## Monitoring regression updates
+
+The Trivy event route changes only the Alertmanager configuration in
+`alertmanager-discord-ces` against `605a9f6`. Local whole-render hashes change
+with and without CRDs. Grafana Pod, storage, SSO and default hashes stay fixed.
 
 The local Grafana dashboard and datasource sidecars now pin `2.14.3` by digest. Both image references are checked before comparison with `main9a.json`; SSO gates, identity and storage inputs are unchanged.
 

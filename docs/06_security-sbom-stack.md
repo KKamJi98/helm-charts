@@ -1,11 +1,20 @@
 ---
 title: Homelab security and SBOM stack
-updated: 2026-12-16T08:34:33+09:00
+updated: 2026-12-19T14:06:50+09:00
 type: architecture
 status: current
 ---
 
 # Homelab security and SBOM stack
+
+## Critical notification inputs
+
+Trivy exports per-finding IDs. The ServiceMonitor drops non-Critical detail at ingestion,
+not the existing severity totals. Check operator memory and scrape health after the
+Recreate rollout. Compare Critical report counts and `trivy_vulnerability_id` before
+switching rules. The dedicated `notification=trivy-event` warning route uses the existing
+Discord destination. Event expiry does not send a resolved message. Revert event rules
+before reverting the route and metric input. No scanner exceptions or new credentials.
 
 ## Architecture summary
 

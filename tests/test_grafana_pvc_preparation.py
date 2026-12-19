@@ -113,10 +113,9 @@ GOLDENS = {
             "3a513c8cf0ad1ccf56ca2596bf8270260c3f704ecb85c6c84ff73abf96e0e4d5",
             "ae17b0bc4b061b6329556965499d2ebd5b787843cc234dc64fb69755e1f14764",
             "d17e5da20c035dfcc13295337b7876f4d5146f881e2aa9a8919ece19439f943f"),
-    # Job-failure rule relocation only, verified against fc09262 in
-    # test_kube_job_failed_rules.py. Deployment/Pod and default oracles stay fixed.
-    True: (131, "d4af00579d771334c436262b593b0c52ce5e397733dfc801f08e063341254ce2",
-           "85f784d16fdcaa28bb01fd0817fbe0433adf74f9efa76df1cb8aa6d83ad616ad",
+    # Includes the Job rule move and Trivy event route. Deployment/Pod and default oracles stay fixed.
+    True: (131, "6728aa0ea7608d5b166e06813a23f4e595ca8c58eaae69c4a127e8bb59b75b0e",
+           "f05d5a08e0961ec46004646ecbe52fa6859c6fb759db36f9a1f554806a9bbf1f",
            "ef15c97feb93c63a8496da3cf883a3daa3d48ba08a51231b8d9f6976f19ea74b",
            "103bcdaae13906fec828674f5023a94a5d0a6cd466442632906e401fc5d85b11"),
 }
