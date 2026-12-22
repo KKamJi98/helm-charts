@@ -139,6 +139,20 @@ def revert_verified_sidecars(case, deployment, raw=None):
         raw[GRAFANA_KEY] = raw[GRAFANA_KEY].replace(patched, original, 2)
 
 
+def revert_verified_monitoring_images(case, objects, raw=None):
+    revert_verified_sidecars(case, objects[GRAFANA_KEY], raw)
+    key = ("apps/v1", "Deployment", "monitoring", "kube-prometheus-stack-kube-state-metrics")
+    image = "registry.k8s.io/kube-state-metrics/kube-state-metrics"
+    patched = f"{image}:v2.21.0@sha256:f087de8d12aa88c73469aaec9e72371c299bab95ee662144ba7a31ce848b0b47"
+    original = f"{image}:v2.20.0"
+    container, = objects[key]["spec"]["template"]["spec"]["containers"]
+    case.assertEqual(container["image"], patched)
+    container["image"] = original
+    if raw is not None:
+        case.assertEqual(raw[key].count(patched), 1)
+        raw[key] = raw[key].replace(patched, original, 1)
+
+
 def raw_documents(result):
     objects = documents(result)
     raw = {}
@@ -161,7 +175,7 @@ def assert_preserved(case, result, local, enabled):
     else:
         case.assertNotIn(PVC_KEY, objects.keys())
     if local:
-        revert_verified_sidecars(case, objects[GRAFANA_KEY], raw)
+        revert_verified_monitoring_images(case, objects, raw)
     count, spec_hash, raw_hash, deployment_hash, pod_hash = GOLDENS[local]
     case.assertEqual(len(objects), count)
     # Fixed whole-object oracle, not selected-field or mutable-values equality.

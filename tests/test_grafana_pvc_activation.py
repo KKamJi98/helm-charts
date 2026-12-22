@@ -71,7 +71,7 @@ def assert_whole_baseline(case, objects, raw, local=True, include_crds=True):
     else:
         count, spec_hash, nonsecret_hash = prep.GOLDENS[local][:3]
     if local:
-        prep.revert_verified_sidecars(case, objects[prep.GRAFANA_KEY], raw)
+        prep.revert_verified_monitoring_images(case, objects, raw)
     case.assertEqual(len(objects), count)
     case.assertEqual(prep.digest([objects[k] for k in sorted(objects)]), spec_hash)
     case.assertEqual(raw_hash(raw), nonsecret_hash)
