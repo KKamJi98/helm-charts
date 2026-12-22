@@ -32,7 +32,7 @@ posturePublisher:
   httpTimeoutSecs: 15
   image:
     repository: ghcr.io/kkamji98/security-posture-publisher
-    digest: "sha256:6f3121383ed6b88866a6a461c7dc7d91fffca34e887bc6d0ec60c2dcfdbb10e7"
+    digest: "sha256:59f48b62a3a2808b75a027048961b4ddbf83e8bbcb83d44d4bb4c29080d00e31"
     pullPolicy: IfNotPresent
   externalSecret:
     enabled: true
