@@ -1,6 +1,6 @@
 ---
 title: Grafana PVC preparation only
-updated: 2026-12-19T14:06:50+09:00
+updated: 2026-12-23T01:46:29+09:00
 type: runbook
 status: current
 ---
@@ -8,6 +8,10 @@ status: current
 # Grafana PVC preparation only
 
 ## Monitoring regression updates
+
+The preparation check verifies the kube-state-metrics v2.21.0 digest
+and restores the original v2.20.0 reference in the test comparison. This
+keeps the historical whole-chart hashes and Grafana storage checks intact.
 
 The Trivy event route changes only the Alertmanager configuration in
 `alertmanager-discord-ces` against `605a9f6`. Local whole-render hashes change

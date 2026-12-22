@@ -1,6 +1,6 @@
 ---
 title: Job failure alert recovery exception
-updated: 2026-12-23T01:15:13+09:00
+updated: 2026-12-23T01:46:29+09:00
 type: runbook
 status: current
 ---
@@ -8,6 +8,17 @@ status: current
 # Job failure alert recovery exception
 
 ## Scope
+
+The kube-state-metrics v2.21.0 pin changes the exporter binary only.
+Check that the target is up and Job status, ownership and start-time series
+remain queryable. The [release notes](https://github.com/kubernetes/kube-state-metrics/releases/tag/v2.21.0)
+describe label removals for experimental metrics. The Job recovery rule
+does not depend on those labels. Revert the image pin if scraping or rule
+evaluation regresses.
+
+For the full render check, use the original Job rule baseline and the
+independently committed Trivy event template from `ec7a8e5`. The test
+compares the entire rendered alert route, including its receivers.
 
 The Trivy event route updates the local Grafana whole-render hashes only for
 `alertmanager-discord-ces`. `KubeJobFailed` does not carry `notification=trivy-event`;

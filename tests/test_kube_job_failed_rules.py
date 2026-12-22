@@ -18,6 +18,7 @@ HELM = os.environ.get("HELM_BIN", "helm")
 PROMTOOL = os.environ.get("PROMTOOL_BIN", "promtool")
 # Immutable source anchor, not a mutable second copy of candidate values.
 BASELINE = "fc09262727ab1cd6e6bd9f7247166a70f8b601e2"
+TRIVY_EVENT_ROUTE = "ec7a8e5647f57577195dd1bfe0fd94a4b6ad84ca"
 
 
 class HelmLoader(yaml.SafeLoader):
@@ -74,6 +75,11 @@ class KubeJobFailedRules(unittest.TestCase):
             with tarfile.open(fileobj=io.BytesIO(archive)) as source:
                 source.extractall(tmp, filter="data")
             chart = Path(tmp) / "charts/kube-prometheus-stack"
+            # The independently approved Trivy route postdates the Job rule baseline.
+            route = Path("templates/alertmanager-discord-ces.yaml")
+            (chart / route).write_bytes(subprocess.check_output([
+                "git", "-C", str(ROOT), "show", f"{TRIVY_EVENT_ROUTE}:charts/kube-prometheus-stack/{route}"
+            ]))
             baseline = render(chart)
             for relative in ["Chart.yaml", "Chart.lock", "charts/kube-prometheus-stack-92.3.0.tgz"]:
                 self.assertEqual((CHART / relative).read_bytes(), (chart / relative).read_bytes())
@@ -83,7 +89,7 @@ class KubeJobFailedRules(unittest.TestCase):
                          {k: v for k, v in upstream[0].items() if k != "expr"})
         before = object_map(baseline)
         after = object_map(copy.deepcopy(self.objects))
-        prep.revert_verified_sidecars(self, after[prep.GRAFANA_KEY])
+        prep.revert_verified_monitoring_images(self, after)
         extra = ("monitoring.coreos.com/v1", "PrometheusRule", "monitoring",
                  "kube-prometheus-stack-kkamji-job-failed")
         self.assertEqual(set(after) - set(before), {extra})
@@ -99,7 +105,7 @@ class KubeJobFailedRules(unittest.TestCase):
         for key in before:
             self.assertTrue(before[key] == after[key], f"unexpected object change: {key}")
         print(f"render contract: {len(baseline)} -> {len(self.objects)} objects; "
-              "only KubeJobFailed relocation/expression and Grafana sidecar pins changed; vendor identical")
+              "verified Job rule, Trivy route and image pins, vendor identical")
 
     def test_all_rendered_rules_parse_with_target_promtool(self):
         groups = [group for obj in self.objects if obj["kind"] == "PrometheusRule"

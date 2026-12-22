@@ -1,6 +1,6 @@
 ---
 title: Grafana native PVC activation candidate
-updated: 2026-12-19T14:06:50+09:00
+updated: 2026-12-23T01:46:29+09:00
 type: runbook
 status: current
 ---
@@ -8,6 +8,10 @@ status: current
 # Grafana native PVC activation candidate
 
 ## Monitoring regression updates
+
+The activation check accounts for the pinned kube-state-metrics v2.21.0
+image in both the parsed and raw renders. It still requires the same Grafana
+Deployment, Pod template and PVC in the active profile.
 
 The Trivy event route changes only the Alertmanager configuration in
 `alertmanager-discord-ces` against `605a9f6`. Local whole-render hashes change

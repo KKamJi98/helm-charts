@@ -191,13 +191,13 @@ class CurrentMainTests(unittest.TestCase):
                         self.assertEqual(container['image'], f'{repo}:v0.13.7@sha256:{patched}')
                         container['image'] = f'{repo}:v0.13.3@sha256:{original}'
                 if chart == 'kube-prometheus-stack':
-                    prep.revert_verified_sidecars(self, objects[prep.GRAFANA_KEY])
+                    prep.revert_verified_monitoring_images(self, objects)
                 oracle = (MONITORING_JOB_FAILED_ORACLE['local'] if chart == 'kube-prometheus-stack'
                           else ORACLE['local'][chart])
                 self.assertEqual(len(objects), oracle['count'])
                 self.assertEqual(prep.digest([objects[k] for k in sorted(objects)]), oracle['objectsSha256'])
         objects = prep.documents(prep.render(prepared=False, include_crds=True))
-        prep.revert_verified_sidecars(self, objects[prep.GRAFANA_KEY])
+        prep.revert_verified_monitoring_images(self, objects)
         self.assertEqual(len(objects), MONITORING_JOB_FAILED_ORACLE['includeCRDs']['count'])
         self.assertEqual(prep.digest([objects[k] for k in sorted(objects)]),
                          MONITORING_JOB_FAILED_ORACLE['includeCRDs']['objectsSha256'])
