@@ -1,6 +1,6 @@
 ---
 title: Homelab security and SBOM stack
-updated: 2026-12-23T02:00:12+09:00
+updated: 2026-12-23T02:06:04+09:00
 type: architecture
 status: current
 ---
@@ -57,6 +57,7 @@ This is the target architecture for the `kkamji-lab` SBOM testbed. Stages 1 thro
   - Keep chart 0.38.1 and operator 0.36.1. Pin the shared `trivy.image.tag` to the 0.77.0 index digest (scanner version used by upstream chart 0.39.0). This changes the built-in server and scan job ConfigMap together, not RBAC or the 5Gi PVC. Local linux/amd64 comparison: CVE-2026-111497 cleared; two HIGH package findings remain. Check server readiness, scanner version reporting and a fresh scan job after any rollout. A stale operator config or an in-flight old job can temporarily mix versions. Revert the shared pin as a unit if needed.
   - `charts/tetragon` (v1.7.1) runs on worker nodes only (`tolerations: []`, audit-only `TracingPolicy`), exporting JSON events to container `stdout` so `alloy` ships them to `loki` alongside Prometheus metrics.
 - **Security observability (`charts/security-observability`)**: Prometheus `ServiceMonitor`s (`hubble-metrics`, `loki-metrics`), `PrometheusRule` alerts (Trivy, Dependency-Track v5 workflows/scrape, Hubble, Tetragon, Envoy edge), and 3 Grafana dashboards in folder `Security`.
+- [Publisher release 51117176389](https://github.com/KKamJi98/helm-charts/actions/runs/51117176389) produced the pinned linux/amd64 image. The read-only self-test passed as UID 65534. Trivy 0.77.0 with the 2026-12-22 13:16 UTC database reported zero HIGH and CRITICAL findings.
 - The publisher build pins the Rust builder and Alpine 3.24 runtime by digest. Require BusyBox 1.37.0-r35 and OpenSSL libraries 3.5.10-r0 or later. Verify the published digest with the offline self-test and rescan before updating the CronJob. Check the next scheduled receipt, including the runtime, SBOM and Dependency-Track statuses. Restore the previous digest through GitOps if ingestion fails.
 - **Rust posture publisher (`images/security-posture-publisher`)**: Replaces the earlier inline Python CronJob script with a statically linked Rust binary (`alpine:3.24`, `USER 65534:65534`, `readOnlyRootFilesystem: true`, `automountServiceAccountToken: false`). The CronJob queries Prometheus, Alertmanager, and optionally Dependency-Track v5 (`https://sbom.kkamji.net/api/v1/metrics/portfolio/current`), then posts compact sanitized KPI snapshots (v1 without Dependency-Track, v2 with it) to `https://platform.kkamji.net/api/ingest/security-posture` (gated off by default until an immutable GHCR digest is pinned).
 
