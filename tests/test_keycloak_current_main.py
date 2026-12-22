@@ -158,8 +158,22 @@ class CurrentMainTests(unittest.TestCase):
                         "  when: app.status.health.status == 'Degraded'\n"
                     )
                 if chart == 'cilium':
-                    # Verify the two approved image changes before comparing the full
-                    # chart with the unchanged baseline, including network and SSO.
+                    # Reverse only the verified image pins and the resulting Job name.
+                    relay = objects[('apps/v1', 'Deployment', 'kube-system', 'hubble-relay')]
+                    relay_container = relay['spec']['template']['spec']['containers'][0]
+                    self.assertEqual(relay_container['image'], 'quay.io/cilium/hubble-relay:v1.19.12@sha256:dd4238a82f2a79eb6f2c7dad9b1560dbeca58abf7d068b2741bf3aee4cd28aef')
+                    relay_container['image'] = 'quay.io/cilium/hubble-relay:v1.19.3@sha256:5ee21d57b6ef2aa6db67e603a735fdceb162454b352b7335b651456e308f681b'
+                    job_key = ('batch/v1', 'Job', 'kube-system', 'hubble-generate-certs-cab10d5b3f')
+                    job = objects.pop(job_key)
+                    old_name = 'hubble-generate-certs-b36ef54b9b'
+                    self.assertNotIn((*job_key[:3], old_name), objects)
+                    job['metadata']['name'] = old_name
+                    objects[(*job_key[:3], old_name)] = job
+                    cron = objects[('batch/v1', 'CronJob', 'kube-system', 'hubble-generate-certs')]
+                    for spec in (job['spec'], cron['spec']['jobTemplate']['spec']):
+                        certgen = spec['template']['spec']['containers'][0]
+                        self.assertEqual(certgen['image'], 'quay.io/cilium/certgen:v0.4.16@sha256:7fcc4bc95abe5554fbf0f35e1049af042f1bc2b1d94b0d193c3874b41868ebff')
+                        certgen['image'] = 'quay.io/cilium/certgen:v0.4.1@sha256:f0c656830e856d26b24b0e144df1f8b327d3b46748d76a630514111fc365b697'
                     ui = objects[('apps/v1', 'Deployment', 'kube-system', 'hubble-ui')]
                     containers = ui['spec']['template']['spec']['containers']
                     images = {
