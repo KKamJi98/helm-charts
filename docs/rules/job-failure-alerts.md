@@ -1,6 +1,6 @@
 ---
 title: Job failure alert recovery exception
-updated: 2026-12-19T14:24:07+09:00
+updated: 2026-12-23T01:15:13+09:00
 type: runbook
 status: current
 ---
@@ -19,6 +19,11 @@ The Argo CD comparison checks the exact five-minute Degraded trigger before norm
 The Rollouts installer check in `test_keycloak_current_main.py` is scoped to
 `argocd-server` only. It does not change the monitoring render oracle, the Job
 recovery exception, or the handling of failed Trivy scan jobs.
+
+The Hubble certgen comparison verifies both Job and CronJob images and the
+new Job name before restoring the historical render for comparison. It rejects
+a duplicate old Job. A failed certificate Job still follows the normal
+`KubeJobFailed` rule.
 
 The local `kube-prometheus-stack` values replace only the upstream `KubeJobFailed`
 rule using `defaultRules.disabled.KubeJobFailed` and an additional rule of the same
