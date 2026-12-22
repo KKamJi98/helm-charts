@@ -214,7 +214,7 @@ class HomelabResourceOptimizationTests(unittest.TestCase):
 
     def test_alloy_digest_labels_and_selector(self):
         docs = render_yaml("alloy", "monitoring")
-        digest = "74a1164f67d9ca7aa08e2d83cbe757bfcc1347376f89b90ac41ab1b668881ee9"
+        digest = "b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74"
         kinds = ("ServiceAccount", "ConfigMap", "ClusterRole", "ClusterRoleBinding", "Service", "DaemonSet")
         self.assertCountEqual([doc["kind"] for doc in docs], kinds)
         for doc in docs:
