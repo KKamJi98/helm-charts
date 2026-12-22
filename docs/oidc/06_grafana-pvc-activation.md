@@ -1,6 +1,6 @@
 ---
 title: Grafana native PVC activation candidate
-updated: 2026-12-23T01:46:29+09:00
+updated: 2026-12-23T04:23:08+09:00
 type: runbook
 status: current
 ---
@@ -8,6 +8,8 @@ status: current
 # Grafana native PVC activation candidate
 
 ## Monitoring regression updates
+
+The Prometheus Operator v0.94.2 pin keeps the Grafana Deployment, PVC and config reloader unchanged. Both render checks verify the controller digest first.
 
 The activation check accounts for the pinned kube-state-metrics v2.21.0
 image in both the parsed and raw renders. It still requires the same Grafana
