@@ -3,6 +3,11 @@ cilium:
   # in a follow-up PR after the 1.19 stability window closes.
   upgradeCompatibility: "1.18"
 
+  certgen:
+    image:
+      tag: "v0.4.16"
+      digest: "sha256:7fcc4bc95abe5554fbf0f35e1049af042f1bc2b1d94b0d193c3874b41868ebff"
+
   # Enable automatic direct routes for pods when native routing is active.
   autoDirectNodeRoutes: true
 
@@ -84,6 +89,9 @@ cilium:
     # Keep Hubble datapath visibility enabled.
     enabled: true
     relay:
+      image:
+        tag: "v1.19.12"
+        digest: "sha256:dd4238a82f2a79eb6f2c7dad9b1560dbeca58abf7d068b2741bf3aee4cd28aef"
       # Run Hubble relay for aggregated flow export.
       enabled: true
       resources:

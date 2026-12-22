@@ -1,6 +1,6 @@
 ---
 title: Staged Keycloak consumer SSO
-updated: 2026-12-19T14:24:07+09:00
+updated: 2026-12-23T01:09:11+09:00
 type: architecture
 status: current
 ---
@@ -45,8 +45,19 @@ No cluster, cloud, browser, user database or real Secret was accessed for this c
 
 Chart pins: Argo CD 10.10.5 (default app v3.5.5; image v3.5.12),
 kube-prometheus-stack 92.3.0 / Grafana 13.2.3-distroless pin,
-Cilium 1.19.3, Hindsight 1.3.2 and Envoy Gateway 1.8.1.
+Cilium chart 1.19.3, Hindsight 1.3.2 and Envoy Gateway 1.8.1.
 Do not upgrade or reformat vendor archives to enable this candidate.
+
+The local Cilium profile pins [Hubble Relay 1.19.12](https://github.com/cilium/cilium/releases/tag/v1.19.12)
+and [certgen 0.4.16](https://github.com/cilium/certgen/releases/tag/v0.4.16).
+The certificate Job name changes with its pod template. Confirm that the
+existing Cilium CA is present before sync. A missing CA triggers generation.
+The single relay can briefly interrupt flow visibility. Verify that the CA
+is unchanged and both leaf Secrets are refreshed. Check Job completion, relay
+readiness, three connected peers, flows and the Hubble SSO route after sync.
+Revert both pins if the relay or issuance regresses.
+A revert creates another Job and does not restore previous leaf certificates.
+The agent, operator, Envoy, UI, RBAC and SSO settings stay unchanged.
 
 The [Argo CD v3.5.12 image pin](../argocd-upgrades.md) changes seven image
 references only. `test_keycloak_current_main.py` checks the exact tag and digest
