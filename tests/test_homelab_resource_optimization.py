@@ -35,6 +35,18 @@ def render_yaml(chart: str, namespace: str, values: str = "kkamji_local_values.y
 
 
 class HomelabResourceOptimizationTests(unittest.TestCase):
+    def test_cert_manager_edit_cannot_create_challenges_or_write_orders(self):
+        docs = render_yaml("cert-manager", "cert-manager")
+        role, = [doc for doc in docs if doc["kind"] == "ClusterRole"
+                 and doc["metadata"]["name"] == "cert-manager-edit"]
+        for rule in role["rules"]:
+            if not {"acme.cert-manager.io", "*"}.intersection(rule["apiGroups"]):
+                continue
+            if {"challenges", "*"}.intersection(rule["resources"]):
+                self.assertFalse({"create", "*"}.intersection(rule["verbs"]))
+            if {"orders", "*"}.intersection(rule["resources"]):
+                self.assertFalse({"create", "update", "patch", "*"}.intersection(rule["verbs"]))
+
     def test_metallb_is_l2_only_worker_only_without_frr(self):
         docs = render_yaml("metallb", "metallb-system")
         speaker = next(

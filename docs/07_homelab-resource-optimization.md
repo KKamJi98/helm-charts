@@ -1,6 +1,6 @@
 ---
 title: Homelab Kubernetes resource and non-HA optimization
-updated: 2026-12-16T08:34:33+09:00
+updated: 2026-12-23T01:26:00+09:00
 type: runbook
 status: current
 ---
@@ -19,6 +19,22 @@ Local Alloy image update: `v1.12.0` to `v1.22.1` by digest. The rendered config 
 The same Pod pins `prometheus-config-reloader` from `v0.81.0` to `v0.95.2`.
 The chart derives `metadata.labels[app.kubernetes.io/version]` from the first 63 hex characters of the pinned digest on the Alloy ServiceAccount, ConfigMap, ClusterRole, ClusterRoleBinding, Service and DaemonSet. Selectors and RBAC permissions do not change.
 Check reloads and log ingestion on both workers. Revert both pins together on failure.
+
+## cert-manager image patch
+
+The local chart vendors [cert-manager v1.20.5](https://github.com/cert-manager/cert-manager/releases/tag/v1.20.5)
+and pins its five images by digest. The patch addresses reachable HTTP/2 flaws.
+It also removes Challenge creation and Order creation, update and patch
+from `cert-manager-edit` for [CVE-2026-62290](https://github.com/cert-manager/cert-manager/security/advisories/GHSA-8rvj-mm4h-c258).
+All six CRD specifications, the ACME issuer and resource limits are unchanged.
+The [upstream support matrix](https://cert-manager.io/docs/releases/) lists 1.20
+as end of life and Kubernetes 1.37 outside that line's test range.
+A supported minor upgrade needs separate CRD and admission checks.
+
+Verify all three rollouts, the startup API check, admission, issuer readiness
+and certificate revisions after sync. Check the effective aggregate edit role.
+If the binaries regress, restore all five previous image references through
+GitOps and keep the restricted role. Keep certificate Secrets intact.
 
 ## MetalLB security rebuilds
 
