@@ -258,6 +258,9 @@ kube-prometheus-stack:
     enabled: false
 
   prometheusOperator:
+    image:
+      tag: v0.94.2
+      sha: "c7edf0379b7271ef1705dce258d2bb73820e299cc95559369e9f6fc3321639ec"
     resources:
       requests:
         cpu: 10m

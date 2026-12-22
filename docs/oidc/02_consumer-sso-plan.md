@@ -1,6 +1,6 @@
 ---
 title: Staged Keycloak consumer SSO
-updated: 2026-12-23T01:46:29+09:00
+updated: 2026-12-23T04:23:08+09:00
 type: architecture
 status: current
 ---
@@ -8,6 +8,8 @@ status: current
 # Staged Keycloak consumer SSO
 
 ## Monitoring regression updates
+
+The Prometheus Operator v0.94.2 security rebuild changes only the controller image. The consumer tests check the digest before comparing all SSO routes and settings.
 
 The local [kube-state-metrics v2.21.0](https://github.com/kubernetes/kube-state-metrics/releases/tag/v2.21.0)
 pin changes one Deployment image. The consumer tests verify the exact digest

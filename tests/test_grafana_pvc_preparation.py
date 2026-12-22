@@ -141,16 +141,30 @@ def revert_verified_sidecars(case, deployment, raw=None):
 
 def revert_verified_monitoring_images(case, objects, raw=None):
     revert_verified_sidecars(case, objects[GRAFANA_KEY], raw)
-    key = ("apps/v1", "Deployment", "monitoring", "kube-prometheus-stack-kube-state-metrics")
-    image = "registry.k8s.io/kube-state-metrics/kube-state-metrics"
-    patched = f"{image}:v2.21.0@sha256:f087de8d12aa88c73469aaec9e72371c299bab95ee662144ba7a31ce848b0b47"
-    original = f"{image}:v2.20.0"
-    container, = objects[key]["spec"]["template"]["spec"]["containers"]
-    case.assertEqual(container["image"], patched)
-    container["image"] = original
-    if raw is not None:
-        case.assertEqual(raw[key].count(patched), 1)
-        raw[key] = raw[key].replace(patched, original, 1)
+    pins = (
+        (
+            "kube-prometheus-stack-kube-state-metrics",
+            "registry.k8s.io/kube-state-metrics/kube-state-metrics",
+            "v2.20.0",
+            "v2.21.0@sha256:f087de8d12aa88c73469aaec9e72371c299bab95ee662144ba7a31ce848b0b47",
+        ),
+        (
+            "kube-prometheus-stack-operator",
+            "quay.io/prometheus-operator/prometheus-operator",
+            "v0.94.1",
+            "v0.94.2@sha256:c7edf0379b7271ef1705dce258d2bb73820e299cc95559369e9f6fc3321639ec",
+        ),
+    )
+    for name, image, previous, pinned in pins:
+        key = ("apps/v1", "Deployment", "monitoring", name)
+        patched = f"{image}:{pinned}"
+        original = f"{image}:{previous}"
+        container, = objects[key]["spec"]["template"]["spec"]["containers"]
+        case.assertEqual(container["image"], patched)
+        container["image"] = original
+        if raw is not None:
+            case.assertEqual(raw[key].count(patched), 1)
+            raw[key] = raw[key].replace(patched, original, 1)
 
 
 def raw_documents(result):

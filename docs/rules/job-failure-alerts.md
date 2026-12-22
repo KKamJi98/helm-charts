@@ -1,6 +1,6 @@
 ---
 title: Job failure alert recovery exception
-updated: 2026-12-23T01:46:29+09:00
+updated: 2026-12-23T04:23:08+09:00
 type: runbook
 status: current
 ---
@@ -8,6 +8,8 @@ status: current
 # Job failure alert recovery exception
 
 ## Scope
+
+The [v0.94.2 security rebuild](https://github.com/prometheus-operator/prometheus-operator/releases/tag/v0.94.2) changes the controller image. Verify admission, reconciliation, rule health and the existing Prometheus and Alertmanager pods after rollout. Revert the controller image pin if these checks regress.
 
 The kube-state-metrics v2.21.0 pin changes the exporter binary only.
 Check that the target is up and Job status, ownership and start-time series

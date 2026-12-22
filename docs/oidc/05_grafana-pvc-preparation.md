@@ -1,6 +1,6 @@
 ---
 title: Grafana PVC preparation only
-updated: 2026-12-23T01:46:29+09:00
+updated: 2026-12-23T04:23:08+09:00
 type: runbook
 status: current
 ---
@@ -8,6 +8,8 @@ status: current
 # Grafana PVC preparation only
 
 ## Monitoring regression updates
+
+For Prometheus Operator v0.94.2, the test checks the exact controller image before comparing the preparation render against the v0.94.1 baseline.
 
 The preparation check verifies the kube-state-metrics v2.21.0 digest
 and restores the original v2.20.0 reference in the test comparison. This
