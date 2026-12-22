@@ -4,6 +4,9 @@
 # and RBAC reports without SbomReport CRD etcd bloat on k8s-m1 (91% RAM on 2026-12-10).
 # Built-in Trivy server (ClientServer mode) caches the vulnerability DB once across scan jobs.
 trivy-operator:
+  image:
+    tag: "0.37.0@sha256:4dfe61ed257069e865b695f4bf9b7a03c858507aa14a281358902c7716048a46"
+
   # Exclude ephemeral ARC CI runner namespaces to avoid churn and RAM spikes.
   excludeNamespaces: "ci-pr,ci-full"
 

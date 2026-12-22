@@ -422,6 +422,11 @@ class SecuritySbomChartsTests(unittest.TestCase):
         self.assertEqual(pvc["storageClassName"], "local-path")
         self.assertEqual(pvc["resources"]["requests"]["storage"], "5Gi")
         op_dep = next(d for d in docs if d.get("kind") == "Deployment" and d["metadata"]["name"] == "trivy-operator")
+        operator = op_dep["spec"]["template"]["spec"]["containers"][0]
+        self.assertEqual(
+            operator["image"],
+            "mirror.gcr.io/aquasec/trivy-operator:0.37.0@sha256:4dfe61ed257069e865b695f4bf9b7a03c858507aa14a281358902c7716048a46",
+        )
         self.assertEqual(op_dep["spec"]["template"]["spec"]["affinity"], scan_affinity)
         required = scan_affinity["nodeAffinity"]["requiredDuringSchedulingIgnoredDuringExecution"]
         self.assertEqual(required["nodeSelectorTerms"][0]["matchExpressions"][0]["values"], ["k8s-w1", "k8s-w2"])
