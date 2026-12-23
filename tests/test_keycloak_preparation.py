@@ -22,12 +22,12 @@ OPERATOR = ROOT / "charts/keycloak-operator"
 APP = ROOT / "charts/keycloak-idp"
 EXAMPLES = ROOT / "examples/keycloak-preparation"
 HELM = os.environ.get("HELM_BIN", "")
-RELATED_SERVER_IMAGE = "quay.io/keycloak/keycloak@sha256:2fb894a2f22d48cecaf538fa7c552e6cbd8958dbd4f39f5c2718fbdf37778b17"
+SERVER_IMAGE = "quay.io/keycloak/keycloak@sha256:2fb894a2f22d48cecaf538fa7c552e6cbd8958dbd4f39f5c2718fbdf37778b17"
 OPERATOR_IMAGE = "quay.io/keycloak/keycloak-operator@sha256:d3b4c5060e2d654075e078fcfcba27c27e9dfd04e6462a39f5d3b00ae64fdf1f"
 POSTGRES_IMAGE = "ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:12865265f2a0f5bb63c3acd644bc8dc6c3bdf688e7c8a6cf77978d69bfbfca28"
 SOURCE_COMMIT = "25276dfef2cd63ca74882346ba44a4d90cf31488"
 RESOURCE_COMMIT = "5c694d2ae51b8939a5d4d49b244572b2d535233d"
-SERVER_IMAGE = "quay.io/keycloak/keycloak@sha256:8671e6d0c04be1cbad611282a4f01180c548af08a2b028686b00245e90c24406"
+PREVIOUS_SERVER = "quay.io/keycloak/keycloak@sha256:8671e6d0c04be1cbad611282a4f01180c548af08a2b028686b00245e90c24406"
 PREVIOUS_OPERATOR = "quay.io/keycloak/keycloak-operator@sha256:36521e7c449b5580c3425a3d5b99e0a91b735545720a23c08cfe3856d24066ee"
 VENDOR_HASHES = {
     "vendor/README.md": "697ea8fde0c0621131b6cb3aaba32bf9c26320dfe16087deed5ac015da2a905e",
@@ -227,15 +227,16 @@ class KeycloakPreparationTests(unittest.TestCase):
     def test_vendor_bytes_and_source_identity(self):
         manifest = json.loads((OPERATOR / "vendor-manifest.json").read_text())
         self.assertEqual(manifest["release"], "26.8.4")
-        self.assertEqual(yaml.safe_load((OPERATOR / "Chart.yaml").read_text())["appVersion"], manifest["release"])
-        self.assertEqual(yaml.safe_load((APP / "Chart.yaml").read_text())["appVersion"], "26.8.2")
+        for chart in (APP, OPERATOR):
+            metadata = yaml.safe_load((chart / "Chart.yaml").read_text())
+            self.assertEqual(metadata["appVersion"], manifest["release"])
         deployment = self.op_by[("Deployment", "keycloak-operator")]
         self.assertEqual(deployment["metadata"]["labels"]["app.kubernetes.io/version"], manifest["release"])
         container, = deployment["spec"]["template"]["spec"]["containers"]
         self.assertEqual(container["image"], OPERATOR_IMAGE)
         env = {e["name"]: e.get("value") for e in container["env"]}
         for name in ("kc.operator.keycloak.image", "RELATED_IMAGE_KEYCLOAK"):
-            self.assertEqual(env[name], RELATED_SERVER_IMAGE)
+            self.assertEqual(env[name], SERVER_IMAGE)
         self.assertEqual(manifest["resourcesCommit"], RESOURCE_COMMIT)
         self.assertEqual(manifest["sourceCommit"], SOURCE_COMMIT)
         self.assertEqual({a["path"]: a["sha256"] for a in manifest["artifacts"]}, VENDOR_HASHES)
@@ -244,7 +245,7 @@ class KeycloakPreparationTests(unittest.TestCase):
                 self.assertEqual(hashlib.sha256((OPERATOR / path).read_bytes()).hexdigest(), expected)
         for artifact in manifest["artifacts"]:
             self.assertIn(RESOURCE_COMMIT, artifact["url"])
-        self.assertEqual(manifest["images"], {"operator": OPERATOR_IMAGE, "keycloak": RELATED_SERVER_IMAGE})
+        self.assertEqual(manifest["images"], {"operator": OPERATOR_IMAGE, "keycloak": SERVER_IMAGE})
 
     def test_all_four_crds_preserved_and_structurally_valid(self):
         crds = [o for o in self.op if o["kind"] == "CustomResourceDefinition"]
@@ -281,7 +282,7 @@ class KeycloakPreparationTests(unittest.TestCase):
                     container["resources"] = {"requests": {"cpu": "10m", "memory": "256Mi"}, "limits": {"cpu": "500m", "memory": "450Mi"}}
                     for env in container["env"]:
                         if env["name"] in ("kc.operator.keycloak.image", "RELATED_IMAGE_KEYCLOAK"):
-                            env["value"] = RELATED_SERVER_IMAGE
+                            env["value"] = SERVER_IMAGE
             self.assertEqual(self.op_by[identity(obj)], expected, identity(obj))
 
     def test_namespace_watch_rbac_subject_references_and_actual_cluster_authority(self):
@@ -496,9 +497,9 @@ class KeycloakPreparationTests(unittest.TestCase):
 
     def test_actual_supported_field_guards_fail_closed_even_without_schema(self):
         app_negatives = [
-            {"keycloak": {"image": RELATED_SERVER_IMAGE}},
+            {"keycloak": {"image": PREVIOUS_SERVER}},
             {"preparationProfile": "deployment"}, {"namespaceOverride": "default"},
-            {"keycloak": {"instances": 1}}, {"keycloak": {"image": "quay.io/keycloak/keycloak:26.8.2"}},
+            {"keycloak": {"instances": 1}}, {"keycloak": {"image": "quay.io/keycloak/keycloak:26.8.4"}},
             {"keycloak": {"resources": {"requests": {"cpu": "250m"}}}},
             {"keycloak": {"startOptimized": True}}, {"keycloak": {"automountServiceAccountToken": True}},
             {"keycloak": {"db": {"url": "jdbc:postgresql://keycloak-db-rw/keycloak?sslmode=disable"}}},
@@ -524,7 +525,7 @@ class KeycloakPreparationTests(unittest.TestCase):
         ]
         operator_negatives = [
             {"images": {"operator": PREVIOUS_OPERATOR}},
-            {"images": {"keycloak": SERVER_IMAGE}},
+            {"images": {"keycloak": PREVIOUS_SERVER}},
             {"images": {"operator": "quay.io/keycloak/keycloak-operator:26.8.4"}},
             {"images": {"keycloak": "quay.io/keycloak/keycloak:26.8.4"}},
             {"watchNamespaces": ["*"]},

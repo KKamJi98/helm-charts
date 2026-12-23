@@ -1,6 +1,6 @@
 ---
 title: Staged Keycloak consumer SSO
-updated: 2026-12-23T04:23:08+09:00
+updated: 2026-12-23T12:01:12+09:00
 type: architecture
 status: current
 ---
@@ -390,7 +390,7 @@ than create or privilege another realm user. Header auth.proxy, anonymous and
 Generic OAuth are off. Only the fixed HTTPS JWKS is trusted, with TLS verification.
 The native validator checks signature and exp/nbf/iat with its clock tolerance;
 required-time presence is separately enforced by Lua/private predicates because
-the registered-claims validator alone permits missing dates. Pinned Keycloak 26.8.2 sets issuedFor(client ID) on the access token and copies it
+the registered-claims validator alone permits missing dates. Pinned Keycloak 26.8.4 sets issuedFor(client ID) on the access token and copies it
 to the ID token azp; absent/null azp is rejected rather than silently treated as absent.
 No OIDC nonce is
 requested; optional Code Flow nonce absence is not a replay finding.
@@ -555,8 +555,8 @@ cannot be inferred from offline renders, confirmation booleans or source tests.
 - [Gateway v1.8.1 Backend enablement gate](https://github.com/envoyproxy/gateway/blob/v1.8.1/internal/gatewayapi/backend.go)
 - [Gateway v1.8.1 default Envoy image pin](https://github.com/envoyproxy/gateway/blob/v1.8.1/api/v1alpha1/envoyproxy_types.go)
 - [Envoy v1.38.1 OAuth2 PKCE and cookie decryption](https://github.com/envoyproxy/envoy/blob/v1.38.1/source/extensions/filters/http/oauth2/filter.cc)
-- [Keycloak 26.8.2 group mapper](https://github.com/keycloak/keycloak/blob/26.8.2/services/src/main/java/org/keycloak/protocol/oidc/mappers/GroupMembershipMapper.java)
-- [Keycloak 26.8.2 ID-token construction](https://github.com/keycloak/keycloak/blob/26.8.2/services/src/main/java/org/keycloak/protocol/oidc/TokenManager.java)
+- [Keycloak 26.8.4 group mapper](https://github.com/keycloak/keycloak/blob/26.8.4/services/src/main/java/org/keycloak/protocol/oidc/mappers/GroupMembershipMapper.java)
+- [Keycloak 26.8.4 ID-token construction](https://github.com/keycloak/keycloak/blob/26.8.4/services/src/main/java/org/keycloak/protocol/oidc/TokenManager.java)
 
 The vendored dependency templates/values and Gateway CRDs in this checkout are
 the primary chart-field/schema references. Their archives and version pins are untouched.

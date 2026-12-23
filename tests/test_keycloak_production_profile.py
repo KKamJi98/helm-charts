@@ -43,7 +43,7 @@ PRODUCTION_DATABASE_RESOURCES = {
     "limits": {"cpu": "1", "memory": "512Mi"},
 }
 PRODUCTION = {
-    "preparationProfile": "keycloak-26.8.2-production",
+    "preparationProfile": "keycloak-26.8.4-production",
     "productionPhase": "database",
     "keycloak": {"instances": 1, "resources": PRODUCTION_KEYCLOAK_RESOURCES},
     "publicCaProjection": {"enabled": True},
@@ -117,6 +117,7 @@ class KeycloakProductionProfileTests(unittest.TestCase):
         production = next(obj for obj in self.render("application") if obj["kind"] == "Keycloak")
         self.assertEqual(local["spec"]["instances"], 2)
         self.assertEqual(production["spec"]["instances"], 1)
+        self.assertEqual(production["spec"]["image"], preparation.SERVER_IMAGE)
         expected = copy.deepcopy(local["spec"])
         expected["instances"] = 1
         expected["resources"] = copy.deepcopy(PRODUCTION_KEYCLOAK_RESOURCES)
@@ -217,7 +218,7 @@ class KeycloakProductionProfileTests(unittest.TestCase):
         self.assertEqual(overlay, yaml.load((preparation.APP / "files/production-profile.yaml").read_text(), Loader=UniqueLoader))
         for path in ("values.yaml", "kkamji_local_values.yaml", "files/preparation-profile.yaml"):
             self.assertEqual(hashlib.sha256((preparation.APP / path).read_bytes()).hexdigest(),
-                             "d1c85ce10f49809e00c4424b79c6b43dde495c648d94e7d2e22ff8ee0683ce9c")
+                             "13c3fbb8e90d5601c614e0f53453f90ec90d8bef9d4634ed54d043b4f1e02fa4")
         for override, expected in ((None, 8), ({"publicCaProjection": {"enabled": True}}, 15)):
             result = preparation.KeycloakPreparationTests.command(preparation.APP, override=override)
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -370,13 +371,14 @@ class KeycloakProductionProfileTests(unittest.TestCase):
             {"database": {"backup": {"plugins": [{"name": "new-controller"}]}}},
             {"backup": {"enabled": True}},
             {"productionPhase": "application", "publicCaProjection": {"enabled": False}},
-            {"preparationProfile": "keycloak-26.8.2-local-only"},
-            {"preparationProfile": "keycloak-26.8.2-anything"},
+            {"preparationProfile": "keycloak-26.8.4-local-only"},
+            {"preparationProfile": "keycloak-26.8.4-anything"},
             {"keycloak": {"instances": 2}},
             {"keycloak": {"automountServiceAccountToken": True}},
             {"keycloak": {"additionalOptions": [{"name": "db-tls-mode", "value": "disabled"}]}},
             {"database": {"affinity": {"nodeAffinity": None}}},
-            {"productionPhase": "application", "keycloak": {"image": "quay.io/keycloak/keycloak:26.8.2"}},
+            {"productionPhase": "application", "keycloak": {"image": "quay.io/keycloak/keycloak:26.8.4"}},
+            {"productionPhase": "application", "keycloak": {"image": preparation.PREVIOUS_SERVER}},
         ]
         for override in cases:
             for skip in (False, True):

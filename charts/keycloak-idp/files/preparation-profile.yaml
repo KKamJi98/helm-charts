@@ -1,10 +1,10 @@
 # Immutable preparation snapshot. Not a deployment authorization.
-preparationProfile: keycloak-26.8.2-local-only
+preparationProfile: keycloak-26.8.4-local-only
 publicCaProjection:
   enabled: false
 keycloak:
   instances: 2
-  image: quay.io/keycloak/keycloak@sha256:8671e6d0c04be1cbad611282a4f01180c548af08a2b028686b00245e90c24406
+  image: quay.io/keycloak/keycloak@sha256:2fb894a2f22d48cecaf538fa7c552e6cbd8958dbd4f39f5c2718fbdf37778b17
   startOptimized: false
   automountServiceAccountToken: false
   resources:

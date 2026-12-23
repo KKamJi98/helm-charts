@@ -23,8 +23,8 @@
     },
     "preparationProfile": {
       "enum": [
-        "keycloak-26.8.2-local-only",
-        "keycloak-26.8.2-production"
+        "keycloak-26.8.4-local-only",
+        "keycloak-26.8.4-production"
       ]
     },
     "keycloak": {
@@ -59,7 +59,7 @@
           ]
         },
         "image": {
-          "const": "quay.io/keycloak/keycloak@sha256:8671e6d0c04be1cbad611282a4f01180c548af08a2b028686b00245e90c24406"
+          "const": "quay.io/keycloak/keycloak@sha256:2fb894a2f22d48cecaf538fa7c552e6cbd8958dbd4f39f5c2718fbdf37778b17"
         },
         "startOptimized": {
           "const": false
@@ -254,7 +254,7 @@
     {
       "properties": {
         "preparationProfile": {
-          "const": "keycloak-26.8.2-local-only"
+          "const": "keycloak-26.8.4-local-only"
         },
         "database": {
           "$ref": "#/definitions/preparationDatabase"
@@ -291,7 +291,7 @@
       ],
       "properties": {
         "preparationProfile": {
-          "const": "keycloak-26.8.2-production"
+          "const": "keycloak-26.8.4-production"
         },
         "publicCaProjection": {
           "const": {

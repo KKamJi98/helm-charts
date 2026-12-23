@@ -1,5 +1,5 @@
 {{- include "keycloak.guard" . }}
-{{- if eq .Values.preparationProfile "keycloak-26.8.2-production" }}
+{{- if eq .Values.preparationProfile "keycloak-26.8.4-production" }}
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:

@@ -1,6 +1,6 @@
 ---
 title: Keycloak database public CA supply
-updated: 2026-11-20T00:01:11+09:00
+updated: 2026-12-23T12:01:12+09:00
 type: runbook
 status: current
 ---
@@ -30,8 +30,8 @@ actions below belong to the parent operator, not this source-only implementation
 
 ## Narrow production activation contract
 
-The unchanged default profile is `keycloak-26.8.2-local-only`. The explicit
-production enum is `keycloak-26.8.2-production`, selected by applying
+The default profile is `keycloak-26.8.4-local-only`. The explicit
+production enum is `keycloak-26.8.4-production`, selected by applying
 `charts/keycloak-idp/production-values.yaml` **after** `kkamji_local_values.yaml`.
 Its independent canonical overlay is `files/production-profile.yaml`. Both the
 values schema and template guard require the exact production backup contract,
@@ -283,8 +283,8 @@ end-to-end SLO when reconciliation, admission or startup can fail.
 
 ### Keycloak: restart-based uptake, not proven in-process Java reload
 
-In pinned Keycloak 26.8.2 source commit
-`e514445f9dcdabc5bdcf67cab56c1e49655de067`, `addTruststores` adds the target
+In pinned Keycloak 26.8.4 source commit
+`25276dfef2cd63ca74882346ba44a4d90cf31488`, `addTruststores` adds the target
 Secret to watched resources. `WatchedResources.annotateDeployment` reads those
 resources and puts their hash on the **StatefulSet Pod template**.[12][13]
 The controller requeues ready watched workloads at the configured poll interval;
@@ -416,12 +416,12 @@ production acceptance and publication decisions.
 [9] https://raw.githubusercontent.com/cloudnative-pg/cloudnative-pg/ec38e6ef0cb37186ac5c4922fd8da1a768e5c9bf/internal/controller/cluster_pki.go
 [10] https://raw.githubusercontent.com/cloudnative-pg/cloudnative-pg/ec38e6ef0cb37186ac5c4922fd8da1a768e5c9bf/pkg/certs/certs.go
 [11] https://raw.githubusercontent.com/cloudnative-pg/cloudnative-pg/ec38e6ef0cb37186ac5c4922fd8da1a768e5c9bf/docs/src/certificates.md
-[12] https://raw.githubusercontent.com/keycloak/keycloak/e514445f9dcdabc5bdcf67cab56c1e49655de067/operator/src/main/java/org/keycloak/operator/controllers/KeycloakDeploymentDependentResource.java
-[13] https://raw.githubusercontent.com/keycloak/keycloak/e514445f9dcdabc5bdcf67cab56c1e49655de067/operator/src/main/java/org/keycloak/operator/controllers/WatchedResources.java
-[14] https://raw.githubusercontent.com/keycloak/keycloak/e514445f9dcdabc5bdcf67cab56c1e49655de067/operator/src/main/java/org/keycloak/operator/controllers/KeycloakController.java
-[15] https://raw.githubusercontent.com/keycloak/keycloak/e514445f9dcdabc5bdcf67cab56c1e49655de067/operator/src/main/java/org/keycloak/operator/update/impl/RecreateOnImageChangeUpdateLogic.java
+[12] https://raw.githubusercontent.com/keycloak/keycloak/25276dfef2cd63ca74882346ba44a4d90cf31488/operator/src/main/java/org/keycloak/operator/controllers/KeycloakDeploymentDependentResource.java
+[13] https://raw.githubusercontent.com/keycloak/keycloak/25276dfef2cd63ca74882346ba44a4d90cf31488/operator/src/main/java/org/keycloak/operator/controllers/WatchedResources.java
+[14] https://raw.githubusercontent.com/keycloak/keycloak/25276dfef2cd63ca74882346ba44a4d90cf31488/operator/src/main/java/org/keycloak/operator/controllers/KeycloakController.java
+[15] https://raw.githubusercontent.com/keycloak/keycloak/25276dfef2cd63ca74882346ba44a4d90cf31488/operator/src/main/java/org/keycloak/operator/update/impl/RecreateOnImageChangeUpdateLogic.java
 [16] https://raw.githubusercontent.com/external-secrets/external-secrets/bb86f97bf24b47d2c797816e042ac37a85e802de/pkg/controllers/externalsecret/externalsecret_controller_template.go
-[17] https://raw.githubusercontent.com/keycloak/keycloak/e514445f9dcdabc5bdcf67cab56c1e49655de067/operator/src/main/resources/application.properties
+[17] https://raw.githubusercontent.com/keycloak/keycloak/25276dfef2cd63ca74882346ba44a4d90cf31488/operator/src/main/resources/application.properties
 [18] https://raw.githubusercontent.com/cloudnative-pg/cloudnative-pg/ec38e6ef0cb37186ac5c4922fd8da1a768e5c9bf/config/crd/bases/postgresql.cnpg.io_clusters.yaml
 [19] https://raw.githubusercontent.com/cloudnative-pg/cloudnative-pg/ec38e6ef0cb37186ac5c4922fd8da1a768e5c9bf/config/crd/bases/postgresql.cnpg.io_scheduledbackups.yaml
 [20] https://raw.githubusercontent.com/cloudnative-pg/cloudnative-pg/ec38e6ef0cb37186ac5c4922fd8da1a768e5c9bf/docs/src/appendixes/backup_barmanobjectstore.md
