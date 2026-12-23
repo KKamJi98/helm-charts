@@ -1,6 +1,6 @@
 ---
 title: Keycloak OIDC IdP preparation
-updated: 2026-12-15T01:47:09+09:00
+updated: 2026-12-23T11:47:40+09:00
 type: runbook
 status: current
 ---
@@ -276,3 +276,9 @@ bypass review, human WebAuthn UV and independent backup/recovery, then trusted
 private same-owner iss/sub and existing Grafana identity readback. RealmImport
 reapply and ESO refresh are not existing-realm updates or client rotation.
 The accepted Grafana storage migration is not reopened or converted into SSO approval.
+
+## 26.8.4 Operator 선행 배포
+
+공식 Operator와 번들의 기본 서버 참조를 26.8.4로 고정한다. 이 단계에서 기존 Keycloak CR은 명시적 26.8.2 서버 digest를 유지한다. 네 CRD와 DB 설정은 유지한다. 두 Application이 자동 동기화되므로 서버 변경은 별도 PR로 분리한다.
+
+배포 직전 신규 백업 완료와 S3 객체 및 WAL 연속성을 확인한다. Operator가 Ready인 상태에서 기존 서버의 Pod UID, digest, 재시작 수와 DB 상태를 확인한다. 예기치 않은 서버 변경이 있으면 다음 단계를 중지한다. DB가 변경된 경우에는 이전 서버 이미지만 복구하지 않는다.
