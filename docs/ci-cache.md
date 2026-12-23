@@ -1,6 +1,6 @@
 ---
 title: CI cache registry (zot)
-updated: 2026-11-29T00:55:00+09:00
+updated: 2026-12-23T04:29:52+09:00
 type: architecture
 status: current
 ---
@@ -103,6 +103,15 @@ BuildKit fall back to Docker Hub when the mirror fails. Measured with Docker
 
 A Service with no ready endpoint refuses. A wrong network policy drops
 silently, so check the first CI run's pull time after any policy change.
+
+## Image updates
+
+The [v2.1.24 release](https://github.com/project-zot/zot/releases/tag/v2.1.24)
+checks descriptor sizes on sync. Before changing the digest, wait for active
+CI builds to finish and confirm that losing the ephemeral cache is acceptable.
+Verify a cold pull, a cached pull and a BuildKit cache export on a new tag.
+Revert the image pin to restore the previous binary. The old emptyDir contents
+cannot be recovered by reverting Git.
 
 ## Rollback
 

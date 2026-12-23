@@ -55,7 +55,7 @@ class CiCacheChartTests(unittest.TestCase):
     def test_image_is_pinned_by_digest(self):
         self.assertRegex(
             self.deploy,
-            r'image: "ghcr\.io/project-zot/zot:v2\.1\.22@sha256:[0-9a-f]{64}"',
+            r'image: "ghcr\.io/project-zot/zot:v2\.1\.24@sha256:d8e106547699efc16c0267d7ff29efd7b17d93ecfc8c3b4d76437c2a690d9030"',
         )
 
     def test_registry_is_cluster_internal(self):
