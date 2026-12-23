@@ -159,6 +159,20 @@ class CurrentMainTests(unittest.TestCase):
                     )
                 if chart == 'cilium':
                     # Reverse only the verified image pins and the resulting Job name.
+                    ds = objects[('apps/v1', 'DaemonSet', 'kube-system', 'cilium')]['spec']
+                    rolling = ds['updateStrategy']['rollingUpdate']
+                    self.assertEqual(rolling['maxUnavailable'], 1)
+                    rolling['maxUnavailable'] = 2
+                    pod = ds['template']['spec']
+                    agents = pod['containers'] + pod['initContainers']
+                    self.assertEqual(len(agents), 7)
+                    for agent in agents:
+                        self.assertEqual(agent['image'], 'quay.io/cilium/cilium:v1.19.12@sha256:399b1b1ce05dd902d6aca409b8eba2d146498d7017963ff7b256f4d33f52687a')
+                        agent['image'] = 'quay.io/cilium/cilium:v1.19.3@sha256:2e61680593cddca8b6c055f6d4c849d87a26a1c91c7e3b8b56c7fb76ab7b7b10'
+                    operator = objects[('apps/v1', 'Deployment', 'kube-system', 'cilium-operator')]
+                    op, = operator['spec']['template']['spec']['containers']
+                    self.assertEqual(op['image'], 'quay.io/cilium/operator-generic:v1.19.12@sha256:2f8022870a042862f734ee604242fc57356fac84dfbe3a1f0753f30330460e7a')
+                    op['image'] = 'quay.io/cilium/operator-generic:v1.19.3@sha256:205b09b0ed6accbf9fe688d312a9f0fcfc6a316fc081c23fbffb472af5dd62cd'
                     relay = objects[('apps/v1', 'Deployment', 'kube-system', 'hubble-relay')]
                     relay_container = relay['spec']['template']['spec']['containers'][0]
                     self.assertEqual(relay_container['image'], 'quay.io/cilium/hubble-relay:v1.19.12@sha256:dd4238a82f2a79eb6f2c7dad9b1560dbeca58abf7d068b2741bf3aee4cd28aef')

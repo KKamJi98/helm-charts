@@ -1,6 +1,6 @@
 ---
 title: Staged Keycloak consumer SSO
-updated: 2026-12-23T12:01:12+09:00
+updated: 2026-12-24T04:24:23+09:00
 type: architecture
 status: current
 ---
@@ -64,7 +64,12 @@ is unchanged and both leaf Secrets are refreshed. Check Job completion, relay
 readiness, three connected peers, flows and the Hubble SSO route after sync.
 Revert both pins if the relay or issuance regresses.
 A revert creates another Job and does not restore previous leaf certificates.
-The agent, operator, Envoy, UI, RBAC and SSO settings stay unchanged.
+The agent and generic operator now use 1.19.12 as well, with grpc-gateway/v2
+2.29.0 for CVE-2026-37236. The three-node DaemonSet permits only one unavailable
+agent during a rolling update. Keep the vendored chart, Envoy, UI, RBAC and SSO
+unchanged. Verify three ready agents, operator readiness, DNS, Hubble peers and
+fresh image reports. To roll back, restore both 1.19.3 images while keeping
+the one-node rollout limit.
 
 The [Argo CD v3.5.12 image pin](../argocd-upgrades.md) changes seven image
 references only. `test_keycloak_current_main.py` checks the exact tag and digest

@@ -3,6 +3,14 @@ cilium:
   # in a follow-up PR after the 1.19 stability window closes.
   upgradeCompatibility: "1.18"
 
+  image:
+    tag: "v1.19.12"
+    digest: "sha256:399b1b1ce05dd902d6aca409b8eba2d146498d7017963ff7b256f4d33f52687a"
+  # Keep at least two of three agents available during the CNI rollout.
+  updateStrategy:
+    rollingUpdate:
+      maxUnavailable: 1
+
   certgen:
     image:
       tag: "v0.4.16"
@@ -166,6 +174,9 @@ cilium:
 
   # Cilium operator: non-HA single replica on worker nodes only (relieves k8s-m1 RAM).
   operator:
+    image:
+      tag: "v1.19.12"
+      genericDigest: "sha256:2f8022870a042862f734ee604242fc57356fac84dfbe3a1f0753f30330460e7a"
     replicas: 1
     affinity: null
     tolerations: []
