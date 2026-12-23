@@ -1,6 +1,6 @@
 ---
 title: Homelab Kubernetes resource and non-HA optimization
-updated: 2026-12-23T01:39:03+09:00
+updated: 2026-12-23T12:46:40+09:00
 type: runbook
 status: current
 ---
@@ -14,6 +14,13 @@ This document extends [Platform resource baseline](04_resource-baseline.md) with
 - Removal of production-style HA topologies that do not fit a personal 3-node homelab.
 - Direct relief for `k8s-m1` control-plane memory pressure (95.7% allocatable RAM / 543.9 MiB 7d minimum `MemAvailable`).
 - Strict preservation of SHA-pinned Keycloak/OIDC, Grafana PVC, and ARC CI contracts.
+
+The worker-only ARC runtime pins the [generic device plugin 0.3.0](https://github.com/squat/generic-device-plugin/releases/tag/0.3.0).
+Wait for active and queued CI jobs to drain before changing the digest. Keep
+the same device group, seccomp profile, mounts and one-worker rollout limit.
+Verify both workers return to two allocatable `kkamji.net/arc-tun` slots
+each, with none on the control plane. Check readiness and kubelet registration.
+Revert the image pin if registration or capacity regresses.
 
 The local Alloy profile pins [v1.23.0](https://github.com/grafana/alloy/releases/tag/v1.23.0) by digest. This profile uses Loki sources and does not configure the affected OpenTelemetry receivers. The rendered config passes `alloy validate` without enabling WAL or changing resources. Watch for gaps or replay during DaemonSet replacement: `/tmp/alloy` is not persisted.
 The same Pod pins `prometheus-config-reloader` from `v0.81.0` to `v0.95.2`.

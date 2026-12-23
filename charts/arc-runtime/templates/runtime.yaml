@@ -96,7 +96,7 @@ spec:
         - {name: seccomp, mountPath: /host-seccomp}
       containers:
       - name: tun-device-plugin
-        image: docker.io/squat/generic-device-plugin@sha256:bf312a67334be792d3a3d3042c99225aec469957dc1737911970aebbf82d1545
+        image: docker.io/squat/generic-device-plugin@sha256:6c3365006b4319e95ee76fd3bf0fab3230262843d4b6643575533b407756c598
         args:
         - --listen=:8080
         - --domain=kkamji.net
