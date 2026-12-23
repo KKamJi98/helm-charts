@@ -1,6 +1,6 @@
 ---
 title: Gateway API routing rules
-updated: 2026-11-25T21:59:24+09:00
+updated: 2026-12-24T04:28:33+09:00
 type: rule
 status: current
 ---
@@ -51,6 +51,14 @@ and the platform's new values schema constrains only this discovery block.
 Public controller/vendor/class/certificate/DNS and all existing admin/login
 contracts stay unchanged. Admission, DNS/CNI, HTTPS and human ceremonies remain
 parent-owned checks; source render is not runtime acceptance.
+
+## Envoy Gateway image override
+
+[CVE-2026-37236](https://github.com/advisories/GHSA-6gx8-r37x-4vw8) 대응으로 `gateway-helm.global.images.envoyGateway.image`에 공식 `docker.io/envoyproxy/gateway:v1.8.2`와 digest를 함께 고정한다. [v1.8.2](https://github.com/envoyproxy/gateway/blob/v1.8.2/go.mod)는 grpc-gateway/v2 v2.29.0을 사용한다. controller, certgen Job과 `provider.kubernetes.shutdownManager.image`에 같은 값이 들어간다. chart와 CRD backport는 1.8.1 그대로다.
+
+v1.8.2의 기본 Envoy는 `distroless-v1.38.3`이다. 기존 `docker.io/envoyproxy/envoy:distroless-v1.38.1`을 `global.images.envoyProxy.image`에 지정하고 public, private admin, owner discovery의 `EnvoyProxy`에도 같은 값을 넣는다. [기본 병합 방식이 Replace](https://github.com/envoyproxy/gateway/blob/v1.8.2/internal/gatewayapi/envoyproxy_merge.go)라서 controller 기본값만으로는 세 proxy에 적용되지 않는다. `ratelimit:ff287602`는 유지한다. shutdown manager 변경으로 proxy Pod도 교체될 수 있으므로 실제 이미지와 listener, route 상태를 배포 후 확인한다.
+
+1.8 계열은 이미 지원이 끝났다([호환표](https://gateway.envoyproxy.io/news/releases/matrix/) 2026-11-08, [릴리스 일정](https://gateway.envoyproxy.io/news/releases/) 2026-11-14). 이 변경은 해당 CVE만 대상으로 한다. Kubernetes 1.36/1.37 렌더 성공은 공식 지원을 뜻하지 않는다. 지원 버전으로 이전할 때 두 이미지 고정과 CRD 예외를 함께 재검토한다.
 
 ## 공유 CRD의 1.8.1 한정 backport
 

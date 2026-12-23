@@ -33,6 +33,7 @@ spec:
     kubernetes:
       envoyDeployment:
         container:
+          image: {{ (index .Values "gateway-helm").global.images.envoyProxy.image | quote }}
           resources:
             limits:
               cpu: 500m

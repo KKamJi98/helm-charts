@@ -1,6 +1,6 @@
 ---
 title: Controlled Keycloak owner enrollment source checklist
-updated: 2026-12-23T12:01:12+09:00
+updated: 2026-12-24T04:28:33+09:00
 type: runbook
 status: current
 ---
@@ -34,6 +34,11 @@ owners: `charts/envoy-gateway` and `charts/keycloak-admin-access`. Defaults are
 `false`; only their current `kkamji_local_values.yaml` files select `true`.
 No new Application or valueFiles entry is needed. Main publication remains the
 GitOps deployment boundary, not an action authorized by local source tests.
+
+The [shared Gateway image override](../rules/gateway-api-routing.md#envoy-gateway-image-override)
+keeps the enrollment EnvoyProxy on `distroless-v1.38.1` explicitly. Its fixture
+records only this image field change. The shutdown manager follows the v1.8.2
+controller pin; the discovery listener and access policies are unchanged.
 
 The candidate adds exactly six source objects, without changing the existing
 public Gateway, private admin seven-object contract, Keycloak server, realm,

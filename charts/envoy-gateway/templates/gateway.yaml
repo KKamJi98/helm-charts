@@ -18,6 +18,7 @@ spec:
 {{- end }}
 {{- if .Values.gateway.publicProxy.resources }}
         container:
+          image: {{ (index .Values "gateway-helm").global.images.envoyProxy.image | quote }}
           resources:
 {{ toYaml .Values.gateway.publicProxy.resources | indent 12 }}
 {{- end }}

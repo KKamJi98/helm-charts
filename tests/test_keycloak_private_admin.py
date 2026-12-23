@@ -85,6 +85,7 @@ EXPECTED = {
         "provider": {"type": "Kubernetes", "kubernetes": {
             "envoyService": {"type": "ClusterIP", "annotations": {DNS_KEY: DNS_IGNORE}},
             "envoyDeployment": {"replicas": 1, "pod": {"labels": ACCESS}, "container": {
+                "image": "docker.io/envoyproxy/envoy:distroless-v1.38.1",
                 "resources": {"requests": {"cpu": "100m", "memory": "128Mi"},
                               "limits": {"cpu": "500m", "memory": "256Mi"}}}},
         }},
@@ -416,12 +417,22 @@ class PrivateRefusalTests(unittest.TestCase):
         rendered = documents(render(PLATFORM))
         old = [obj for key, obj in rendered.items() if not key[2].startswith(NAME)]
         self.assertEqual(len(old), 44)
-        self.assertEqual(digest(old), "4dad73ddc2577124334104085ebfcfc2a8e0c8349c76ffd0b265ad7fe75a95a8")
+        self.assertEqual(digest(old), "ae1af35c5a70a5981ee6b9996ffe4286f9f12073a293de3b7c28f2208c9f440f")
         self.assertEqual(hashlib.sha256((PLATFORM / "charts/gateway-helm-1.8.1.tgz").read_bytes()).hexdigest(),
                          "5a632f35e784ba58938d7a360745c3d3e71a290244ee01aa22584dba8c5b06d8")
         self.assertNotIn("parametersRef", rendered["GatewayClass", "", "envoy"]["spec"])
         eg_cfg = yaml.safe_load(rendered["ConfigMap", NAMESPACE, "envoy-gateway-config"]["data"]["envoy-gateway.yaml"])
         self.assertEqual(eg_cfg.get("extensionApis"), {"enableBackend": True})
+        gateway_image = ("docker.io/envoyproxy/gateway:v1.8.2@sha256:"
+                         "6b86fcef4f012fff1edc452db891ae6d09757e385305c73f5022c32550258d26")
+        for kind, name in (("Deployment", "envoy-gateway"), ("Job", "envoy-gateway-gateway-helm-certgen")):
+            container, = rendered[kind, NAMESPACE, name]["spec"]["template"]["spec"]["containers"]
+            self.assertEqual(container["image"], gateway_image)
+        self.assertEqual(eg_cfg["provider"]["kubernetes"]["shutdownManager"]["image"], gateway_image)
+        # A Gateway-level EnvoyProxy replaces the controller default rather than inheriting it.
+        for spec in (eg_cfg["envoyProxy"], rendered["EnvoyProxy", NAMESPACE, "kkamji-public"]["spec"]):
+            container = spec["provider"]["kubernetes"]["envoyDeployment"]["container"]
+            self.assertEqual(container["image"], "docker.io/envoyproxy/envoy:distroless-v1.38.1")
         pub_gw = rendered["Gateway", NAMESPACE, "kkamji"]
         self.assertEqual(pub_gw["spec"]["infrastructure"]["annotations"]["metallb.io/loadBalancerIPs"], "10.0.1.100")
         self.assertEqual(pub_gw["spec"]["infrastructure"]["parametersRef"],

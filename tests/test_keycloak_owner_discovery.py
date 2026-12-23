@@ -64,7 +64,7 @@ class OwnerDiscoveryTests(unittest.TestCase):
                                      {key: spec for key, spec in admin.EXPECTED.items() if key in legacy})
                     old = [obj for key, obj in after.items() if key not in legacy and key not in discovery(after)]
                     self.assertEqual(len(old), 44)
-                    self.assertEqual(admin.digest(old), "4dad73ddc2577124334104085ebfcfc2a8e0c8349c76ffd0b265ad7fe75a95a8")
+                    self.assertEqual(admin.digest(old), "ae1af35c5a70a5981ee6b9996ffe4286f9f12073a293de3b7c28f2208c9f440f")
                 else:
                     self.assertEqual(admin.private(after), before)
         # No new app-of-apps entry is needed: both current owners already select local values.

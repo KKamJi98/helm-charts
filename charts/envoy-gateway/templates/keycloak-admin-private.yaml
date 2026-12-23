@@ -27,6 +27,7 @@ spec:
           labels:
             kkamji.net/access: keycloak-admin-private
         container:
+          image: {{ (index .Values "gateway-helm").global.images.envoyProxy.image | quote }}
           resources:
             requests:
               cpu: 100m

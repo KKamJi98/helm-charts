@@ -1,6 +1,6 @@
 ---
 title: Private Keycloak admin HTTPS candidate
-updated: 2026-12-11T10:53:55+09:00
+updated: 2026-12-24T04:28:33+09:00
 type: runbook
 status: current
 ---
@@ -48,7 +48,7 @@ not replace the pinned Helm 4.2.1 CI or parent-owned runtime gates below.
 - listener는 `https` 하나로 exact `sso.kkamji.net`, HTTPS 443, TLS Terminate입니다. `wildcard-kkamji-net-tls`는 같은 namespace의 Secret reference만 사용합니다. Secret/key/certificate를 읽거나 복사/생성하지 않으며 새 Certificate/Issuer, cross-namespace TLS grant와 HTTP/passthrough listener가 없습니다.
 - allowedRoutes는 같은 namespace의 HTTPRoute뿐입니다. route의 유일한 parent는 private Gateway의 `https` section입니다. `/` PathPrefix는 이 private parent에서만 admin/master 경로를 포함합니다.
 - 유일한 backend는 `Service/keycloak/keycloak-service:8080`, weight 1입니다. route의 group/kind/namespace/weight와 match type을 명시합니다. `ReferenceGrant/keycloak/keycloak-admin-private`는 `envoy-gateway-system`의 HTTPRoute에서 이 named Service로 향하는 참조만 허용합니다.
-- private Envoy Service는 `ClusterIP`입니다. replicas 1, concurrency 1, Envoy container requests `100m/128Mi`, limits `500m/256Mi`를 설정합니다. 기존 controller/data-plane image 설정은 바꾸지 않습니다. controller가 추가하는 sidecar와 rollout peak의 실제 자원은 부모가 별도로 인수해야 합니다.
+- private Envoy Service는 `ClusterIP`입니다. replicas 1, concurrency 1, Envoy container requests `100m/128Mi`, limits `500m/256Mi`를 설정합니다. [공유 이미지 설정](../rules/gateway-api-routing.md#envoy-gateway-image-override)에 따라 controller와 shutdown manager는 v1.8.2를 사용하고, private EnvoyProxy에는 기존 `distroless-v1.38.1`을 명시합니다. controller가 추가하는 sidecar와 rollout peak의 실제 자원은 부모가 별도로 인수해야 합니다.
 - 전용 proxy Pod의 `kkamji.net/access: keycloak-admin-private` label만 ingress deny 정책이 선택합니다. `policyTypes: [Ingress]`, `ingress: []`이며 egress 정책을 추가하지 않습니다. public proxy나 namespace 전체를 선택하지 않습니다.
 - 새 server ingress 정책은 exact Keycloak server labels 네 개를 선택합니다. source namespace와 private proxy owning-Gateway labels 세 개 및 custom access label을 한 peer의 AND 조건으로 요구하며 TCP 8080만 허용합니다. 기존 세 정책은 유지합니다. 관리 9000, DB 5432와 namespace-wide/egress allow-all은 추가하지 않습니다.
 - `telemetry.accessLog.disable: true`만 설정합니다. debug/body/header/token logging, bootstrap/extraArgs와 arbitrary Pod patch는 없습니다. 이것은 실제 모든 구성요소의 로그 비노출 증거가 아닙니다.
@@ -128,7 +128,7 @@ key 누락이나 `dns-controller` 값은 skip하지 않습니다. 지원되지 �
 
 ## Offline evidence and parent acceptance
 
-`tests/test_keycloak_private_admin.py`는 real Helm render/lint, default off와 enabled 3+4, 기존 public 43개 객체의 고정 digest, 이전 root 16개 전체 객체의 고정 digest, exact refs/selectors와 위험 변형을 검사합니다. 잘못된 namespace/release/flag/추가 private 필드는 schema on/off로 거부합니다. EnvoyProxy는 기존 pinned vendor CRD schema로 확인합니다. 고정 DNS truth table과 additive NetworkPolicy model은 Go 실행이나 CNI enforcement가 아닙니다. 전체 canonical `test_keycloak*.py` suite는 기존 syncPolicy literal 및 root-fixture mutation 회귀도 유지합니다.
+`tests/test_keycloak_private_admin.py`는 real Helm render/lint, default off와 enabled 3+4, 이미지 설정을 반영한 public 44개 객체의 고정 digest, 이전 root 16개 전체 객체의 고정 digest, exact refs/selectors와 위험 변형을 검사합니다. 잘못된 namespace/release/flag/추가 private 필드는 schema on/off로 거부합니다. EnvoyProxy는 기존 pinned vendor CRD schema로 확인합니다. 고정 DNS truth table과 additive NetworkPolicy model은 Go 실행이나 CNI enforcement가 아닙니다. 전체 canonical `test_keycloak*.py` suite는 기존 syncPolicy literal 및 root-fixture mutation 회귀도 유지합니다.
 
 부모의 검토/승인 후 실제 생성된 private proxy Service를 identity/labels로 확인하고, loopback에만 kubectl port-forward하여 검증된 HTTPS를 사용합니다. curl 연결 검사는 `--connect-to sso.kkamji.net:443:127.0.0.1:8443`처럼 URL/SNI/Host를 `sso.kkamji.net`으로 유지하는 방식이 가능합니다. 인증서 검증을 끄거나 raw backend HTTP로 credential을 보내지 않습니다. 실제 브라우저의 origin/redirect, 인증과 owner/MFA 절차는 부모가 소유합니다. 전역 DNS나 public listener를 관리 접근 우회로로 바꾸지 않습니다.
 

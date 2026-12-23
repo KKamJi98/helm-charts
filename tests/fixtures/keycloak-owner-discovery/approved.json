@@ -84,6 +84,7 @@
         "kubernetes": {
           "envoyDeployment": {
             "container": {
+              "image": "docker.io/envoyproxy/envoy:distroless-v1.38.1",
               "resources": {
                 "limits": {
                   "cpu": "500m",
