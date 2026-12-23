@@ -1,6 +1,6 @@
 ---
 title: Job failure alert recovery exception
-updated: 2026-12-23T04:23:08+09:00
+updated: 2026-12-24T04:42:41+09:00
 type: runbook
 status: current
 ---
@@ -128,8 +128,8 @@ route and receiver remain identical. Rendered Secret values are never logged or
 persisted. Only local monitoring whole-render counts/hashes in older regression
 checks are rebased; fixed Grafana Deployment/Pod, storage guard, crypto and
 original `main9a.json` oracles are retained. In the shared legacy-render test,
-Hubble's patched image digests are asserted separately; only those two fields are
-normalized before checking the original Cilium whole-render hash. The Argo CD
+the Cilium agent and operator image pins and one-node rollout limit are checked
+alongside the Hubble pins, then normalized before the original whole-render hash. The Argo CD
 branch likewise verifies seven exact v3.5.12 image pins before restoring the
 original references for its hash check. Neither changes the monitoring,
 storage, or credential assertions.
