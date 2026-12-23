@@ -126,6 +126,10 @@ class ArcFullContractTests(unittest.TestCase):
             self.assertIn(line, quota)
         runtime = (ROOT / "charts/arc-runtime/templates/runtime.yaml").read_text()
         self.assertIn('{"name":"arc-tun","groups":[{"count":2,', runtime)
+        self.assertIn(
+            "image: docker.io/squat/generic-device-plugin@sha256:6c3365006b4319e95ee76fd3bf0fab3230262843d4b6643575533b407756c598",
+            runtime,
+        )
 
     def test_platform_storage_budget_uses_twelve_gib_docker_data_and_sdk_four_gib(self):
         r = self.render(local=True)
