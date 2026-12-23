@@ -3,7 +3,7 @@
 Not an official Keycloak Helm chart. LOCAL PREPARATION ONLY, no installation.
 
 - Namespace/release fixed to `keycloak` / `keycloak-operator`.
-- Official 26.8.2 namespace-scoped bundle and four CRDs are byte-preserved.
+- Official 26.8.4 namespace-scoped bundle and four CRDs are byte-preserved.
   `vendor-manifest.json` records immutable source URLs and SHA256.
 - Local render overlays are namespace/ServiceAccount-subject namespace and
   immutable Operator/related-server images ONLY. Published requests, limits,
