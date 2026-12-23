@@ -1,4 +1,9 @@
 external-dns:
+  image:
+    tag: "v0.22.0@sha256:5fdcaf7deb5c158f93a1fc6fe169cdff4cfb9ae0172bee1a90ab0ef74fb9c9cf"
+  # Keep the public Gateway target and private Route/Service controller exclusions.
+  extraArgs:
+    annotation-prefix: external-dns.alpha.kubernetes.io/
   provider:
     name: aws
   # Envoy Gateway 전환 완료 - Gateway API 라우트가 DNS 소스

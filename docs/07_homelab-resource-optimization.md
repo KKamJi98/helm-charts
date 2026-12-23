@@ -1,6 +1,6 @@
 ---
 title: Homelab Kubernetes resource and non-HA optimization
-updated: 2026-12-23T12:46:40+09:00
+updated: 2026-12-24T04:26:03+09:00
 type: runbook
 status: current
 ---
@@ -29,6 +29,17 @@ After an image change, verify the metrics API returns fresh node and pod
 samples from all three nodes. Check reloads, retries, dropped entries and
 Loki ingestion on both workers. Roll back
 the affected image pin separately if a check fails.
+
+## ExternalDNS image patch
+
+The local profile pins ExternalDNS `v0.22.0` by digest for CVE-2026-37236.
+Keep `--annotation-prefix=external-dns.alpha.kubernetes.io/` for the public
+Gateway target and private Route and Service exclusions. Before rollout,
+confirm TLSRoute `v1` is served and review the proposed Route 53 changes:
+[v0.22.0](https://github.com/kubernetes-sigs/external-dns/releases/tag/v0.22.0)
+migrates A ALIAS ownership TXT names from `cname-` to `a-`. Check the public
+target, private exclusions and TXT ownership after the single-writer `Recreate`
+rollout. Reverting the image and prefix does not undo DNS writes.
 
 ## cert-manager image patch
 
