@@ -1,4 +1,4 @@
-# Locally owned Keycloak 26.8.2 IdP chart
+# Locally owned Keycloak 26.8.4 IdP chart
 
 This chart preserves the pre-existing Bitnami `charts/keycloak` untouched.
 The candidate path is `charts/keycloak-idp`, not `charts/keycloak`. No Helm
@@ -19,7 +19,7 @@ does not prove actual DB readiness, backup/restore or owner login acceptance.
 | Production plus `productionPhase=application` | 17 | Exactly 1 app instance after parent runtime acceptance |
 
 The production overlay must follow `kkamji_local_values.yaml`. It selects the
-exact `keycloak-26.8.2-production` enum and requires public-only CA projection
+exact `keycloak-26.8.4-production` enum and requires public-only CA projection
 and the fixed off-host backup. Its default `productionPhase: database` stages
 the DB, ESO credential references, public CA supply and daily backup schedule
 before any Keycloak app exists. Application phase is a separate reviewed

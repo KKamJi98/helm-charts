@@ -1,6 +1,6 @@
 ---
 title: Controlled Keycloak owner enrollment source checklist
-updated: 2026-11-27T16:08:00+09:00
+updated: 2026-12-23T12:01:12+09:00
 type: runbook
 status: current
 ---
@@ -18,7 +18,7 @@ in source. Do not fabricate an owner predicate or mark any ceremony complete.
 
 The [disabled seven-client contract](../../examples/keycloak-preparation/consumer-contract/seven-clients.yaml.inactive)
 is intentionally not a Kubernetes manifest or ready-to-send Admin API payload.
-It records Keycloak 26.8.2, fixed realm/issuer, exact confidential Code + S256
+It records Keycloak 26.8.4, fixed realm/issuer, exact confidential Code + S256
 clients, empty default client scopes and explicit optional scopes, three groups,
 ID-token-only full-path group membership, and existing SSM/ESO reference names.
 It contains no actual credential, owner identity, user, default-group membership,
@@ -138,7 +138,7 @@ DB/PVC, Secrets, certificate and existing authentication.
   an updater. The separate contract lives in a subdirectory so the existing
   manifest inventory still means exactly six Kubernetes examples.
 - Before any future operation the parent privately reads the exact realm/client
-  IDs and effective configuration using the supported 26.8.2 Admin API or console.
+  IDs and effective configuration using the supported 26.8.4 Admin API or console.
   Determine whether creation or update is needed. Do not reapply RealmImport to
   update an existing realm, create seven additional live clients, or rotate secrets.
 - The parent performs separately authorized, bounded Admin API/console changes
@@ -217,8 +217,8 @@ changed and cannot provide Keycloak owner evidence. See the
 
 ## Fixed primary-source contracts
 
-- [Keycloak 26.8.2 group membership mapper](https://github.com/keycloak/keycloak/blob/26.8.2/services/src/main/java/org/keycloak/protocol/oidc/mappers/GroupMembershipMapper.java)
-- [Keycloak 26.8.2 token inclusion keys](https://github.com/keycloak/keycloak/blob/26.8.2/services/src/main/java/org/keycloak/protocol/oidc/mappers/OIDCAttributeMapperHelper.java)
-- The existing vendored 26.8.2 RealmImport schema and
+- [Keycloak 26.8.4 group membership mapper](https://github.com/keycloak/keycloak/blob/26.8.4/services/src/main/java/org/keycloak/protocol/oidc/mappers/GroupMembershipMapper.java)
+- [Keycloak 26.8.4 token inclusion keys](https://github.com/keycloak/keycloak/blob/26.8.4/services/src/main/java/org/keycloak/protocol/oidc/mappers/OIDCAttributeMapperHelper.java)
+- The existing vendored 26.8.4 RealmImport schema and
   [manual built-in flow gate](../../examples/keycloak-preparation/README.md#disabled-realmclient-and-mfa-activation-gates)
   remain the local source contract. No flow is implemented or bound by this task.

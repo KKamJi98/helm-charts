@@ -1,6 +1,6 @@
 # SOURCE CONTRACT ONLY. Not a Kubernetes manifest, RealmImport or Admin API payload.
 # No credentials, flow IDs or owner identities. Parent resolves refs and reviews readback.
-keycloakVersion: 26.8.2
+keycloakVersion: 26.8.4
 issuer: https://sso.kkamji.net/realms/kkamji
 runtimeAccepted: false
 dataMigrationAccepted: false

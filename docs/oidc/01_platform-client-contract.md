@@ -1,6 +1,6 @@
 ---
 title: Keycloak OIDC client contract
-updated: 2026-11-15T20:58:27+09:00
+updated: 2026-12-23T12:01:12+09:00
 type: architecture
 status: current
 ---
@@ -10,7 +10,7 @@ status: current
 ## 현재 상태
 
 Keycloak 기준의 향후 Rust/Axum RP 연동 계약입니다. 플랫폼 코드, DB와 기존 로그인은 변경하지 않았습니다.
-선택 제품은 Keycloak 26.8.2이며 제품 선정은 기업 IAM/장기 운영 기준입니다. 런타임 인수 완료를 뜻하지 않습니다.
+선택 제품은 Keycloak 26.8.4이며 제품 선정은 기업 IAM/장기 운영 기준입니다. 런타임 인수 완료를 뜻하지 않습니다.
 [IdP 준비 runbook](../05_oidc-idp-preparation.md)과 함께 사용합니다.
 
 ## 등록값 제안
@@ -105,7 +105,7 @@ IdP 장애 시 새 로그인은 명확히 실패합니다. 기존 세션은 서�
 
 ## 공식 근거
 
-- [Keycloak 26.8.2](https://github.com/keycloak/keycloak/releases/tag/26.8.2)
+- [Keycloak 26.8.4](https://github.com/keycloak/keycloak/releases/tag/26.8.4)
 - [Server administration](https://www.keycloak.org/docs/latest/server_admin/index.html)
 - [Reverse proxy](https://www.keycloak.org/server/reverseproxy)
 - [OIDC Core ID token validation](https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation)

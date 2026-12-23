@@ -20,7 +20,7 @@ EXPECTED = {
 
 
 def assert_clients(case, contract):
-    case.assertEqual(contract['keycloakVersion'], '26.8.2')
+    case.assertEqual(contract['keycloakVersion'], '26.8.4')
     case.assertEqual(contract['issuer'], 'https://sso.kkamji.net/realms/kkamji')
     case.assertIs(contract['runtimeAccepted'], False)
     case.assertIs(contract['dataMigrationAccepted'], False)

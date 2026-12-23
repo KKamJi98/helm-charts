@@ -1,4 +1,4 @@
-# Keycloak 26.8.2 preparation candidate
+# Keycloak 26.8.4 preparation candidate
 
 LOCAL PREPARATION ONLY. Nothing here authorizes deployment, credentials, realm
 import, external exposure or an application authentication/default switch.
@@ -39,8 +39,8 @@ remain inactive; a source review is not deployment authority or runtime acceptan
 
 Official namespace-scoped published YAML and all four CRDs are preserved by
 SHA256 in `charts/keycloak-operator/vendor-manifest.json`. The resources commit
-is `79ba77fd65bb05a8300cd1396d6be9806a0f290f`; Keycloak source commit is
-`e514445f9dcdabc5bdcf67cab56c1e49655de067`. `vendor/LICENSE.txt` is retained.
+is `5c694d2ae51b8939a5d4d49b244572b2d535233d`; Keycloak source commit is
+`25276dfef2cd63ca74882346ba44a4d90cf31488`. `vendor/LICENSE.txt` is retained.
 The relocated pristine kustomization is provenance, not a runnable replacement
 for this chart. Its CRD files are deliberately under Helm `crds/`.
 
@@ -76,14 +76,14 @@ These guards are local rendering checks, NOT Kubernetes admission controls.
 
 ## Images, TLS and secrets
 
-- Stock server digest `sha256:8671e6d0c04be1cbad611282a4f01180c548af08a2b028686b00245e90c24406`
+- Stock server digest `sha256:2fb894a2f22d48cecaf538fa7c552e6cbd8958dbd4f39f5c2718fbdf37778b17`
   explicitly uses `startOptimized: false`; an explicit stock image otherwise
   defaults to optimized startup in the Operator. No custom extensions/podTemplate.
-- Operator digest `sha256:36521e7c449b5580c3425a3d5b99e0a91b735545720a23c08cfe3856d24066ee`.
-- Dedicated CNPG PostgreSQL `18.4-system-trixie` plus digest
-  `sha256:42708a75345b7a48fdd9257b071830783a97fd228529196b6313187a7198e185`.
+- Operator digest `sha256:d3b4c5060e2d654075e078fcfcba27c27e9dfd04e6462a39f5d3b00ae64fdf1f`.
+- Dedicated CNPG PostgreSQL `18.7-system-trixie` remains pinned at
+  `sha256:12865265f2a0f5bb63c3acd644bc8dc6c3bdf688e7c8a6cf77978d69bfbfca28`.
   The same pinned Keycloak source's supported-databases template lists 18.x,
-  17.x, 16.x, 15.x and 14.x; PostgreSQL 18.4 is within that documented range.
+  17.x, 16.x, 15.x and 14.x. PostgreSQL 18.7 is within that documented range.
   Public registry index response bytes were rehashed; images/layers were not run.
   No signature/attestation, CVE scan or pull/startup verification was performed.
   Release-pipeline revision labels are not the Keycloak source revision.

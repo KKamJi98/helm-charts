@@ -1,6 +1,6 @@
 ---
 title: Keycloak OIDC IdP preparation
-updated: 2026-12-23T11:47:40+09:00
+updated: 2026-12-23T12:01:12+09:00
 type: runbook
 status: current
 ---
@@ -12,7 +12,7 @@ status: current
 기업 IAM과 장기 운영 기준을 우선한다는 사용자 선택에 따라 Keycloak으로 준비합니다.
 운영 전환을 위한 단계별 후보입니다. 관리 root에는 기존 Operator 선언을 유지하고, 전용 DB 기본값 위에 private server-only application 단계를 명시합니다. 소스 선언은 서버 배포, realm/client 생성이나 실제 로그인 인수의 성공을 뜻하지 않습니다.
 
-- Community Keycloak 26.8.2와 공식 namespace-scoped Operator YAML을 고정합니다.
+- Community Keycloak 26.8.4와 공식 namespace-scoped Operator YAML을 고정합니다.
 - Red Hat build of Keycloak의 상용 지원/SLA가 이 community 후보에 포함되는 것은 아닙니다.
 - 공식 YAML을 감싼 얇은 로컬 Helm chart이며 공식 application Helm이라고 부르지 않습니다.
 - experimental cluster-wide Operator Helm, OLM, preview Client CR와 custom provider를 사용하지 않습니다.
@@ -73,23 +73,92 @@ Argo Helm parameter를 `--set-string productionPhase=application`으로 반영�
 
 ## 소스와 이미지 고정
 
-- Application/Operator: 26.8.2 GA, release 게시일 2026-11-05.
-- Kubernetes resources commit: `79ba77fd65bb05a8300cd1396d6be9806a0f290f`.
-- Keycloak source/docs commit: `e514445f9dcdabc5bdcf67cab56c1e49655de067`.
-- Server: `quay.io/keycloak/keycloak@sha256:8671e6d0c04be1cbad611282a4f01180c548af08a2b028686b00245e90c24406`.
-- Operator: `quay.io/keycloak/keycloak-operator@sha256:36521e7c449b5580c3425a3d5b99e0a91b735545720a23c08cfe3856d24066ee`.
+- Application/Operator: 26.8.4 GA, release 게시일 2026-12-21.
+- Kubernetes resources commit: `5c694d2ae51b8939a5d4d49b244572b2d535233d`.
+- Keycloak source/docs commit: `25276dfef2cd63ca74882346ba44a4d90cf31488`.
+- Server: `quay.io/keycloak/keycloak@sha256:2fb894a2f22d48cecaf538fa7c552e6cbd8958dbd4f39f5c2718fbdf37778b17`.
+- Operator: `quay.io/keycloak/keycloak-operator@sha256:d3b4c5060e2d654075e078fcfcba27c27e9dfd04e6462a39f5d3b00ae64fdf1f`.
 
-Original YAML/CRD bytes와 SHA/Git blob identity, registry manifest digest를 대조합니다.
-26.8.2라는 mutable tag만 신뢰하지 않습니다. release pipeline revision을 source commit과 혼동하지 않습니다.
-동일한 26.8.2의 공식 이미지 빌드 `-2`에서 `-5`로 교체합니다. 새 upstream resources `ed4ae59fff6943b1dedd6eaee3fdd7cfa1172a2e`와 대조한 결과 CRD 네 개는 동일하고, namespace-scoped YAML의 객체 차이는 빌드 시각뿐입니다. 기존 vendor와 RBAC를 유지합니다.
-2026-12-15 KST 로컬 Trivy 0.77.0 linux/amd64 검사에서 CVE-2026-114938 세 건이 사라졌습니다. Operator와 서버에 HIGH가 두 건씩 남습니다. signature/attestation, 실제 클러스터 기동, 단일 인스턴스 전환 중 로그인과 DB TLS는 별도 검증 대상입니다.
+공식 26.8.4 설치 번들에서 네 CRD는 기존 파일과 바이트 단위로 같습니다.
+Operator YAML에는 버전, 빌드 메타데이터와 이미지 변경이 있습니다. 렌더 시 Operator와 관련 서버 이미지 두 곳에 digest를 적용합니다.
+아래의 26.8.2 실측값과 26.8.4 후보를 구분합니다. 기존 이미지 검사 결과를 이 후보에 적용하지 않습니다.
+
+## 2026-12-22 보안 패치 준비
+
+Red Hat은 [CVE-2026-127227](https://access.redhat.com/security/cve/cve-2026-127227)과
+[CVE-2026-114461](https://access.redhat.com/security/cve/cve-2026-114461)을 모두 Critical로 분류합니다.
+각각 외부 IdP 브로커 로그인과 WebAuthn Passwordless 인증에서 사용자 식별이 유지되지 않아 계정 탈취 위험이 있습니다.
+Community [26.8.3 수정 목록](https://www.keycloak.org/2026/12/keycloak-2683-released)에 두 건이 포함됩니다.
+같은 계열에서 추가 보안 수정이 있는 [26.8.4](https://www.keycloak.org/2026/12/keycloak-2684-released)를 선택했습니다.
+
+### kkamji-lab 실측과 적용 범위
+
+2026-12-22 KST, Argo CD의 `keycloak-operator`, `keycloak-idp`, `keycloak-admin-access`, `keycloak-public-access`는
+`02d56065f4e51e6dcf7dcd032d185585d6bb50bb`에서 Synced/Healthy였습니다.
+서버 CR과 두 Pod의 imageID, Operator의 두 서버 이미지 환경변수를 대조했습니다.
+Quay 태그에서 받은 인덱스와 linux/amd64 하위 매니페스트 원문에 각각 SHA-256을 계산했습니다.
+아래 값은 `sha256:` 뒤의 전체 해시입니다. Git 핀에는 인덱스를 사용합니다.
+
+| 대상 | 인덱스 | linux/amd64 |
+| --- | --- | --- |
+| 서버 26.8.2 실측 | `8671e6d0c04be1cbad611282a4f01180c548af08a2b028686b00245e90c24406` | `0b4b4b816b16e81ffaac5d1db0860e8ec41a490e8d28b1a0a8493d8dd34e8ab4` |
+| Operator 26.8.2 실측 | `36521e7c449b5580c3425a3d5b99e0a91b735545720a23c08cfe3856d24066ee` | `4a3a8a6ced3799336ef31fb309266b22f6fdde7f270faf6034dca81fe6c18ece` |
+| 서버 26.8.4 후보 | `2fb894a2f22d48cecaf538fa7c552e6cbd8958dbd4f39f5c2718fbdf37778b17` | `cb40a1070f61de487afcc6c6ee27c6791cda569b55b94439ebe1e4ed2ddbe97b` |
+| Operator 26.8.4 후보 | `d3b4c5060e2d654075e078fcfcba27c27e9dfd04e6462a39f5d3b00ae64fdf1f` | `1402bf25aa7d904961faa76ad11ee5f5d268a8fd23f02ea2716ba6f329867b43` |
+
+`keycloak/keycloak`은 Ready 1/1, HasErrors=False, 관리 포트의 readiness는 UP이었습니다.
+`keycloak-public`은 Accepted 및 ResolvedRefs가 True였고 `https://sso.kkamji.net/realms/kkamji` discovery에서 Code와 S256을 확인했습니다.
+네 종류의 Keycloak CR 중 서버 CR만 존재했습니다. discovery에는 IdP와 flow 설정이 없고 관리 포트의 metrics는 404였습니다.
+비활성 예제의 빈 IdP 목록과 passkeys=false, Google 브로커를 고려한 쿠키 필터로 실제 활성 여부를 판정할 수 없습니다.
+두 경로 모두 **미확인**입니다. 보수적으로 영향 가능성을 열어 두고 패치를 우선합니다.
+
+승인된 읽기 전용 집계가 가능해지면 `kkamji`, `master` 및 그 밖의 활성 realm별로 다음 항목을 확인합니다.
+원시 realm export, 사용자, credential, IdP config, 토큰이나 세션 값은 수집하지 않습니다.
+
+- 활성 외부 IdP 수와 종류, 로그인 허용 여부, link-only, 숨김, 기본 리디렉션, 조직 연결, first/post-broker flow를 구분합니다. 로그인 버튼의 부재로 제외하지 않습니다.
+- realm Browser 바인딩, client별 override와 정책 선택 flow에서 중첩 flow와 상위 requirement를 추적합니다. 비활성 또는 미연결 execution은 별도 집계하고 조건부 경로는 도달 가능성을 확인합니다.
+- `webauthn-authenticator-passwordless` 실행과 통합 passkey 정책을 각각 확인합니다. 일반 2차 인증 `webauthn-authenticator`, UV 필수 설정이나 등록 action만으로 passwordless 활성 여부를 단정하지 않습니다.
+
+### 변경 승인 후 진행 순서와 중단 조건
+
+1. 두 Application 모두 자동 sync/prune/selfHeal과 SSA가 켜져 있습니다. **두 Application 변경을 한 커밋에 합치면 순서가 보장되지 않습니다.** 별도 승인된 동기화 통제와 복구 접근을 준비하고, 서버 변경을 보류할 수 없으면 시작하지 않습니다. 기존 로그인과 독립된 관리자 복구 수단을 확인합니다.
+2. 단일 서버의 `RecreateOnImageChange`로 로그인 중단을 예상합니다. 서버, Operator와 단일 CNPG가 모두 `k8s-w2`에서 2026-12-22 06:51:38 UTC에 마지막 종료 사유 Unknown을 기록했습니다. 노드 안정성, 여유 용량, 재시작 추이와 DB 상태를 다시 확인합니다.
+3. 변경 직전 CNPG 백업 완료, S3 객체와 WAL 연속성, 인증서 기반 복구 권한을 확인합니다. 운영 복원을 생략한 이번 점검에서는 실제 복구 가능한 시각이나 무손실을 보장할 수 없습니다. 백업 이후의 쓰기는 복원 시점에 따라 손실될 수 있습니다.
+4. CRD 4개의 Established, served/storage, storedVersions와 기존 CR 호환성을 먼저 확인합니다. 현재 `Keycloak`과 `KeycloakRealmImport`는 v2beta1, 두 client는 v2alpha1을 저장합니다. API 기본값인 listKind와 conversion=None을 반영한 라이브 spec이 후보와 같아 CRD 변경은 없습니다. 차이가 생기면 중단하고 재검토합니다. 삭제, 재생성이나 prune은 금지합니다.
+5. [공식 업그레이드 지침](https://www.keycloak.org/operator/installation#_upgrading_an_operator)은 사전 호환성 검증 후 명시적 서버 이미지를 먼저 변경하고 Operator를 이어서 변경하도록 권고합니다. 이번 릴리스는 Operator가 먼저 승격됐습니다. 26.8.4 Operator, 26.8.2 서버 조합에서 기존 CRD와 명시적 이미지, Pod UID와 재시작 수, DB 상태, 조정 오류를 대조했습니다. 이 관측을 모든 혼합 버전의 호환성 보장으로 일반화하지 않습니다.
+6. `keycloak-idp`의 local, production 순서와 `productionPhase=application`을 유지합니다. 서버 CR의 image만 변경합니다. DB 전용 단계로 되돌리면 서버가 사라집니다. 새 imageID, Ready=True, HasErrors=False, 재시작 안정, DB migration 완료, JDBC verify-server, discovery, JWKS와 경로 상태를 확인합니다. [업그레이드 가이드](https://www.keycloak.org/docs/26.8.4/upgrading/)의 인증 세션 초기화, redirect URI 검증과 SSO 인증 수준 변경을 인수합니다.
+
+### 26.8.4 정책 회귀 점검
+
+[마이그레이션 지침](https://www.keycloak.org/docs/latest/upgrading/#migrating-to-26-8-4)에 따라 Secure Redirect URIs Enforcer가 localhost를 일반 호스트명으로 검사하는지와 auth-flow-enforcer의 SSO 인증 수준 재사용을 확인합니다. 활성 정책, 기본 보안 프로필, 클라이언트별 최소 및 기본 ACR, 인증 흐름 재정의를 변경 전후 비교합니다.
+
+Argo CD의 웹과 CLI 로그인은 분리합니다. 웹 callback에 대한 prompt=none 응답과 S256을 확인합니다. CLI의 기본 localhost:8085 callback이 등록되지 않은 경우 기존 실패를 별도 기록하고 임의로 허용하지 않습니다. 실제 소유자 인증과 기존 세션의 재인증도 별도로 검증합니다.
+
+### 소비자 인수와 복구
+
+연결 근거는 Platform API의 issuer/client ID, Argo CD의 OIDC 설정, 나머지 다섯 Envoy SecurityPolicy의 issuer/client ID와 Accepted=True입니다.
+아래는 승인된 점검 창에서 전후에 수행할 항목입니다. 현재 연결 설정으로 로그인 성공을 증명할 수 없습니다.
+
+| 대상 | 통과 조건 |
+| --- | --- |
+| `kkamji-platform` | Code/S256 callback, 기존 sub의 계정 연결 유지, 보호 API 접근과 로그아웃, 중복 계정 없음 |
+| `argocd` | native OIDC 로그인, 기존 관리자 그룹의 의도한 RBAC, 비인가 계정 거부, 자동화 인증 유지 |
+| `grafana` | Gateway OIDC와 JWT 검증, 기존 계정 및 조직 권한, 대시보드 접근, 별도 machine API 유지 |
+| `hindsight-ui`, `hubble`, `prometheus`, `alertmanager` | 각 callback과 그룹별 인가, 비회원 거부, 기존 보호 경로 및 별도 기계 인증 유지 |
+
+각각 기존 세션, 새 브라우저 세션, 정상 재인증, refresh, logout 후 재접근을 점검합니다. 활성 브로커와 WebAuthn 경로별로 정상 로그인, 취소, 사용자 전환 시 이전 인증 진행 상태가 남지 않는지 확인합니다. 인가 실패가 허용으로 바뀌거나 로그인 루프, 5xx 증가, 관리자 잠금, DB 오류가 있으면 트래픽 재개를 중단합니다.
+
+서버가 DB에 접속하기 전 실패했다면 이전 Git 핀과 Operator를 복구하고 기존 CR과 DB 무변경을 확인합니다.
+마이그레이션 또는 쓰기가 있었거나 불확실하면 이미지 단독 다운그레이드를 금지합니다. 쓰기와 새 트래픽을 격리하고 실패 DB를 보존합니다.
+검증한 백업과 WAL에서 변경 직전 상태를 별도 DB로 복원한 뒤 일치하는 이전 Operator와 서버로 검증합니다.
+기존 취약 버전의 외부 노출은 막고 데이터 손실 범위와 세션 폐기 필요성을 검토합니다. 복구 인수 후에만 트래픽과 정상 GitOps 동기화를 재개합니다.
 
 ## 배포 단위와 권한
 
 `charts/keycloak-operator`와 `charts/keycloak-idp`를 분리합니다. 기존 Bitnami `charts/keycloak`은 변경하지 않습니다. 목표 namespace는 `keycloak`입니다.
 Operator의 현재 namespace watch와 namespaced resource/RoleBinding subject 변환을 공식 kustomization과 같게 유지합니다.
 
-공식 26.8.2 bundle은 네 CRD를 포함합니다. Custom resource는 Namespaced이지만 CRD 자체는 cluster-scoped입니다.
+공식 26.8.4 bundle은 네 CRD를 포함합니다. Custom resource는 Namespaced이지만 CRD 자체는 cluster-scoped입니다.
 기존 두 CRD만 설치하는 오래된 recipe를 재사용하지 않습니다. preview client CRD가 포함돼도 client CR는 사용하지 않습니다.
 
 namespace-scoped라는 말이 namespace-only RBAC를 뜻하지 않습니다.
@@ -239,7 +308,7 @@ CNPG 1.30.0은 Pod 생성 시 저장한 `cnpg.io/podSpec` JSON과 새로 만든 
 
 차트는 입력 profile과 guard를 유지하고, 깊은 복사본을 렌더하는 시점에 CNPG database affinity의 빈 tolerations만 생략합니다. 다른 값과 worker/anti-affinity/리소스/TLS/backup 경계는 바꾸지 않습니다. Kubernetes가 제공하는 기본 NoExecute toleration을 제거하거나 새 권한을 주는 변경도 아닙니다.
 
-임시 `cnpg.io/reconcilePodSpec=disabled`는 Git 소스에 넣지 않습니다. 이미 적용한 임시 중지는 수정 revision 반영 후 제거하고, 정상 조정 상태에서 Pod UID 안정성, 3/3 Ready와 실제 TLS/backup/restore를 별도로 확인해야 합니다.
+임시 `cnpg.io/reconcilePodSpec=disabled`는 Git 소스에 넣지 않습니다. 이미 적용한 임시 중지는 수정 revision 반영 후 제거하고, 정상 조정 상태에서 Pod UID 안정성, production 1/1 Ready와 실제 TLS/backup/restore를 별도로 확인해야 합니다.
 
 고정 소스: [PodSpec 비교](https://github.com/cloudnative-pg/cloudnative-pg/blob/4b5e244a7d031f67e025c83c1555e7726ecbbfa1/pkg/specs/podspec_diff.go), [snapshot 복원 경로](https://github.com/cloudnative-pg/cloudnative-pg/blob/4b5e244a7d031f67e025c83c1555e7726ecbbfa1/internal/controller/cluster_upgrade.go).
 
@@ -252,13 +321,13 @@ Helm4.2.1 strict lint/template, immutable 원본/overlay/schema, credential refs
 실제 결과는 [후보 README](../examples/keycloak-preparation/README.md)와 task 증적의 최종 review manifest/보고서로 관리합니다.
 미커밋 docs 검사는 구조 검사이며 --base origin/main commit freshness/coupling CI 완료로 부르지 않습니다.
 
-단일 production app 회귀는 local 2-app과 production 1-app의 전체 spec에서 count 외 동일성, DB 3-instance 보존, schema의 모든 app 필드 필수/불변성과 양 phase의 잘못된 count 거부를 검사합니다. Helm schema 우회 시에도 독립 guard를 시험합니다. main 반영 직전 최신 origin/main에 대해 동일한 렌더 diff를 다시 확인하고 최종 커밋에서 docs freshness/coupling과 CI를 실행합니다. 게시와 main 반영은 별도 부모 승인 경계이며 이 로컬 후보는 commit/push/live write를 수행하지 않습니다.
+서버 회귀 테스트는 local 2대와 production 1대의 spec에서 인스턴스 수와 자원 설정을 제외한 값이 같은지 검사합니다. DB는 local 3대와 production 1대를 유지합니다. 잘못된 인스턴스 수, 이전 이미지 digest와 태그 단독 지정은 Helm schema 검사를 꺼도 거부해야 합니다. main 반영 직전 최신 origin/main에 대해 동일한 렌더 diff를 다시 확인하고 최종 커밋에서 docs freshness/coupling과 CI를 실행합니다.
 
 ## 공식 근거
 
-- [Pinned release](https://github.com/keycloak/keycloak/releases/tag/26.8.2)
-- [Pinned Kubernetes resources](https://github.com/keycloak/keycloak-k8s-resources/tree/79ba77fd65bb05a8300cd1396d6be9806a0f290f/kubernetes)
-- [Pinned Operator docs](https://github.com/keycloak/keycloak/tree/e514445f9dcdabc5bdcf67cab56c1e49655de067/docs/guides/operator)
+- [Pinned release](https://github.com/keycloak/keycloak/releases/tag/26.8.4)
+- [Pinned Kubernetes resources](https://github.com/keycloak/keycloak-k8s-resources/tree/5c694d2ae51b8939a5d4d49b244572b2d535233d/kubernetes)
+- [Pinned Operator docs](https://github.com/keycloak/keycloak/tree/25276dfef2cd63ca74882346ba44a4d90cf31488/docs/guides/operator)
 - [HA overview](https://www.keycloak.org/high-availability/introduction)
 - [PostgreSQL JDBC SSL](https://jdbc.postgresql.org/documentation/ssl/)
 
@@ -277,8 +346,15 @@ private same-owner iss/sub and existing Grafana identity readback. RealmImport
 reapply and ESO refresh are not existing-realm updates or client rotation.
 The accepted Grafana storage migration is not reopened or converted into SSO approval.
 
-## 26.8.4 Operator 선행 배포
+## 26.8.4 Operator 선행 배포 이력
 
 공식 Operator와 번들의 기본 서버 참조를 26.8.4로 고정한다. 이 단계에서 기존 Keycloak CR은 명시적 26.8.2 서버 digest를 유지한다. 네 CRD와 DB 설정은 유지한다. 두 Application이 자동 동기화되므로 서버 변경은 별도 PR로 분리한다.
 
 배포 직전 신규 백업 완료와 S3 객체 및 WAL 연속성을 확인한다. Operator가 Ready인 상태에서 기존 서버의 Pod UID, digest, 재시작 수와 DB 상태를 확인한다. 예기치 않은 서버 변경이 있으면 다음 단계를 중지한다. DB가 변경된 경우에는 이전 서버 이미지만 복구하지 않는다.
+
+
+## 서버 승격과 복구 경계
+
+서버와 Operator의 대상 index 및 linux/amd64 하위 manifest는 2026-12-23에 Quay에서 재확인했다. 하위 manifest의 config digest와 직접 검사한 이미지 ID도 대조했다. 명시적 서버 CR 이미지만 26.8.4로 전환한다. productionPhase=application을 유지한다.
+
+이번 점검 창에는 실제 운영 백업의 격리 복원을 생략했다. 합성 DB 검증이 운영 복원 성공을 보증하지 않는다. 새 백업의 완료와 WAL을 확인한 뒤 전환한다. 단일 서버 교체로 로그인 중단이 예상된다. 마이그레이션 또는 쓰기 가능성이 있으면 구버전 이미지 단독 복귀를 금지하고 DB와 백업을 보존한다. 운영 데이터 복구는 별도 승인을 받는다.
