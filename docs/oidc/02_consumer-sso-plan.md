@@ -1,6 +1,6 @@
 ---
 title: Staged Keycloak consumer SSO
-updated: 2026-12-24T04:24:23+09:00
+updated: 2026-12-24T04:29:13+09:00
 type: architecture
 status: current
 ---
@@ -54,6 +54,9 @@ Chart pins: Argo CD 10.10.5 (default app v3.5.5; image v3.5.12),
 kube-prometheus-stack 92.3.0 / Grafana 13.2.3-distroless pin,
 Cilium chart 1.19.3, Hindsight 1.3.2 and Envoy Gateway 1.8.1.
 Do not upgrade or reformat vendor archives to enable this candidate.
+The [Hindsight serializer change](../03_hindsight.md) pins a derived AIO
+image for the API, seed and model Job only. The model Job name follows
+its image. Control Plane, OAuth, route and SSO contracts remain unchanged.
 
 The local Cilium profile pins [Hubble Relay 1.19.12](https://github.com/cilium/cilium/releases/tag/v1.19.12)
 and [certgen 0.4.16](https://github.com/cilium/certgen/releases/tag/v0.4.16).

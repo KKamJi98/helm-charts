@@ -26,8 +26,8 @@ MOKA_CLOSED_FILTER = "hindsight-moka-recall-closed"
 REPO = "intfloat/multilingual-e5-small"
 REVISION = "614241f622f53c4eeff9890bdc4f31cfecc418b3"
 API_IMAGE = (
-    "ghcr.io/vectorize-io/hindsight:1.3.2@sha256:"
-    "ca6b4698ea4ce9f1df45cd539fa3f558939ac4a6e6917af0f4c5c0603ec94272"
+    "ghcr.io/kkamji98/hindsight-security:1.3.2-serializer-20261224@sha256:"
+    "2ecc6e721494d549fb6c02af148ea79d4f953428891c881526fa508e9aba4b92"
 )
 CP_IMAGE = (
     "ghcr.io/vectorize-io/hindsight-control-plane:1.3.2@sha256:"
@@ -792,7 +792,8 @@ class ChartTests(unittest.TestCase):
     def test_unsafe_runtime_and_upstream_defaults_fail_closed(self):
         overrides = (
             "runtime.image=ghcr.io/vectorize-io/hindsight:latest",
-            "runtime.image=ghcr.io/vectorize-io/hindsight:1.3.2@sha256:" + "d" * 64,
+            "runtime.image=ghcr.io/vectorize-io/hindsight:1.3.2@sha256:ca6b4698ea4ce9f1df45cd539fa3f558939ac4a6e6917af0f4c5c0603ec94272",
+            "runtime.image=ghcr.io/kkamji98/hindsight-security:1.3.2-serializer-20261224@sha256:" + "d" * 64,
             "runtime.image=ghcr.io/vectorize-io/hindsight:1.1.0@sha256:"
             "50311d02b4d5d2b7c5242bd336edf8735df8374eaad496a92f49c83b37d2aa06",
             "runtime.image=ghcr.io/kkamji98/hindsight-security:1.1.0-20261029@sha256:"

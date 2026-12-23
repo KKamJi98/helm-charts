@@ -1,6 +1,6 @@
 ---
 title: Private Hindsight deployment and operations
-updated: 2026-12-17T02:47:10+09:00
+updated: 2026-12-24T04:29:13+09:00
 type: runbook
 status: current
 ---
@@ -8,6 +8,12 @@ status: current
 # 개인용 Hindsight
 
 ## 상태와 범위
+
+### 1.3.2 직렬화 라이브러리 교체
+
+[CVE-2026-120506](https://github.com/advisories/GHSA-x24x-6cph-g679) 대응으로 공식 1.3.2 기반의 [파생 이미지](../images/hindsight-security/serializer/Dockerfile)를 사용합니다. Python 3.11 amd64에서 orjson 3.12.0을 제거하고 meteorjson 3.13.0과 호환 모듈 0.1.0을 설치합니다. 앱 소스와 DB schema는 유지하고 의존성 선언만 바꿔 editable 패키지를 다시 빌드합니다. [임시 포크](https://github.com/trailofbits/meteorjson)는 2027-05-31 전에 대체 여부를 재검토합니다. 이 버전의 datetime 및 NumPy 관련 잔여 권고는 별개입니다.
+
+`docker buildx build --platform linux/amd64 --load -t hindsight-security:local images/hindsight-security/serializer`로 빌드합니다. 기존 1.1.0용이 아닌 현재 베이스와 후보를 동일 Trivy DB로 비교합니다. 배포 전에 서명과 익명 pull을 검증합니다. 이미지 변경으로 모델 준비 Job 이름도 바뀝니다. 이전 버전으로 복구하려면 차트 pin과 허용 목록을 함께 되돌립니다. PVC를 삭제하지 않습니다.
 
 ### 1.3.2 배포와 복구
 
@@ -69,7 +75,7 @@ GPT Dots(모카)와 Grok Bot이 `personal_shared`를 읽기(`recall`)와 쓰기(
 
 | 구성 | 고정값과 이유 |
 |---|---|
-| API/worker/DB | 공식 AIO 이미지 `ghcr.io/vectorize-io/hindsight:1.3.2@sha256:ca6b4698ea4ce9f1df45cd539fa3f558939ac4a6e6917af0f4c5c0603ec94272`(index digest), embedded pg0. 1.3.1은 authlib 1.9.1, dnspython 2.9.2, joserfc 1.7.7을 이미 포함하므로 1.1.0용 [보안 파생 이미지](../images/hindsight-security/README.md)는 더 쓰지 않습니다(2026-12-06). 파생 이미지 recipe는 1.1.0 rollback 근거로 남깁니다. |
+| API/worker/DB | 1.3.2 보안 파생 이미지 `ghcr.io/kkamji98/hindsight-security:1.3.2-serializer-20261224@sha256:2ecc6e721494d549fb6c02af148ea79d4f953428891c881526fa508e9aba4b92`(index digest), embedded pg0. 1.3.1은 authlib 1.9.1, dnspython 2.9.2, joserfc 1.7.7을 이미 포함하므로 1.1.0용 [보안 파생 이미지](../images/hindsight-security/README.md)는 더 쓰지 않습니다(2026-12-06). 파생 이미지 recipe는 1.1.0 rollback 근거로 남깁니다. |
 | UI | upstream Hindsight chart `1.3.2`, alias `server`의 Control Plane(CP). [values](../charts/hindsight/values.yaml)의 별도 공식 digest를 사용합니다. |
 | vendor | [hindsight-1.3.2.tgz](../charts/hindsight/charts/hindsight-1.3.2.tgz), SHA256 `39a64dbb717662a2d87dd4bfc8e23b059ca9545f978cc931406c2edb87e31551`. Chart.lock의 dependency digest와 archive checksum은 서로 다른 값입니다. |
 | writer | API StatefulSet 1 replica, OrderedReady. upstream API Deployment/독립 worker/PostgreSQL은 비활성입니다. surge, 강제 Pod 삭제나 병렬 OAuth writer를 허용하지 않습니다. |

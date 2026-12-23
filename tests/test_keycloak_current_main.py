@@ -157,6 +157,22 @@ class CurrentMainTests(unittest.TestCase):
                         '- description: Application has degraded\n  send:\n  - app-health-degraded\n'
                         "  when: app.status.health.status == 'Degraded'\n"
                     )
+                if chart == 'hindsight':
+                    # Match the fixed legacy render after checking the reviewed runtime
+                    # and the image-derived, immutable bootstrap Job identity.
+                    sts = objects[('apps/v1', 'StatefulSet', '', 'hindsight-api')]
+                    pod = sts['spec']['template']['spec']
+                    bootstrap_key = ('batch/v1', 'Job', '', 'hindsight-model-aace822405ab')
+                    job = objects.pop(bootstrap_key)
+                    legacy_name = 'hindsight-model-2b99e4c7358c'
+                    self.assertNotIn((*bootstrap_key[:3], legacy_name), objects)
+                    job['metadata']['name'] = legacy_name
+                    objects[(*bootstrap_key[:3], legacy_name)] = job
+                    slots = pod['initContainers'] + pod['containers'] + job['spec']['template']['spec']['containers']
+                    self.assertEqual(len(slots), 3)
+                    for container in slots:
+                        self.assertEqual(container['image'], 'ghcr.io/kkamji98/hindsight-security:1.3.2-serializer-20261224@sha256:2ecc6e721494d549fb6c02af148ea79d4f953428891c881526fa508e9aba4b92')
+                        container['image'] = 'ghcr.io/vectorize-io/hindsight:1.3.2@sha256:ca6b4698ea4ce9f1df45cd539fa3f558939ac4a6e6917af0f4c5c0603ec94272'
                 if chart == 'cilium':
                     # Reverse only the verified image pins and the resulting Job name.
                     ds = objects[('apps/v1', 'DaemonSet', 'kube-system', 'cilium')]['spec']

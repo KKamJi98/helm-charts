@@ -1,6 +1,6 @@
 ---
 title: Job failure alert recovery exception
-updated: 2026-12-24T04:42:41+09:00
+updated: 2026-12-24T04:54:24+09:00
 type: runbook
 status: current
 ---
@@ -131,8 +131,9 @@ original `main9a.json` oracles are retained. In the shared legacy-render test,
 the Cilium agent and operator image pins and one-node rollout limit are checked
 alongside the Hubble pins, then normalized before the original whole-render hash. The Argo CD
 branch likewise verifies seven exact v3.5.12 image pins before restoring the
-original references for its hash check. Neither changes the monitoring,
-storage, or credential assertions.
+original references for its hash check. The Hindsight check also verifies the
+API and model image pins and image-derived Job name before restoring the
+legacy inputs. Monitoring, storage and credential assertions remain unchanged.
 
 The first historical-failure test was observed failing against the upstream rule
 before the values edit, then passing against the rendered replacement. Fixtures
