@@ -13,6 +13,8 @@ on:
       - "images/security-posture-publisher/**"
       - "tests/test_security_sbom_charts.py"
       - "tests/test_trivy_alert_rules.py"
+      - "scripts/trivy_coverage.py"
+      - "tests/test_trivy_coverage.py"
       - "tests/test_dt_backup_alerts.py"
       - "examples/dependency-track-recovery.yaml.in"
       - "tests/test_kube_job_failed_rules.py"
@@ -32,6 +34,8 @@ on:
       - "images/security-posture-publisher/**"
       - "tests/test_security_sbom_charts.py"
       - "tests/test_trivy_alert_rules.py"
+      - "scripts/trivy_coverage.py"
+      - "tests/test_trivy_coverage.py"
       - "tests/test_dt_backup_alerts.py"
       - "examples/dependency-track-recovery.yaml.in"
       - "tests/test_kube_job_failed_rules.py"
@@ -62,6 +66,8 @@ jobs:
         run: >-
           uv run --no-project --python 3.12 --with pyyaml python -m unittest discover
           -s tests -p test_security_sbom_charts.py -v
+      - name: Check runtime report matching offline
+        run: uv run --no-project --python 3.12 python -m unittest discover -s tests -p test_trivy_coverage.py -v
       - name: Check rendered security and Job alerts with Prometheus 3.15.0
         shell: bash
         run: |

@@ -1,11 +1,38 @@
 ---
 title: Homelab security and SBOM stack
-updated: 2026-12-23T04:14:22+09:00
+updated: 2026-12-25T05:32:00+09:00
 type: architecture
 status: current
 ---
 
 # Homelab security and SBOM stack
+
+## Runtime report coverage
+
+The Grafana SBOM dashboard counts reports by namespace and report name. Its three diagnostic tables show missing Pod metric signals for Node, Cluster and AutoscalingListener owners, excluded namespace containers and reports without resource names. Check the operator namespace exclusions when changing these filters. Empty tables can also mean missing telemetry. Use the audit for UID, digest and age checks.
+
+Run the collector only with an active authorized lab session. It uses the existing personal kubeconfig and explicit kkamji-lab context. Keep the output private and outside Git. It never creates scan jobs or changes permissions.
+
+```bash
+umask 077
+evidence=$(mktemp -d)
+python3 scripts/trivy_coverage.py --collect "$evidence/snapshot.json" > "$evidence/audit.json"
+jq '{observed,tuples,reports,states,db}' "$evidence/audit.json"
+```
+
+The denominator groups Running pods by namespace, immediate controller UID (or Pod UID), container and immutable runtime digest. It includes init containers. The audit follows controller UIDs through the parent chain. Built-in workloads use their operator reporting owner. Custom controller and mirror pods use the Pod UID. A missing parent, conflicting replicas, invalid timestamp or ambiguous digest remains unverifiable. Age is evaluated at capture time with a 24h inclusive limit. Collection uses sequential lists, so repeat after a rollout settles.
+
+For an index, fetch the registry bytes by the report digest and then by the unique matching OS and architecture descriptor. Keep both files unmodified. Replay without accessing the cluster.
+
+```bash
+python3 scripts/trivy_coverage.py --snapshot "$evidence/snapshot.json" \
+  --manifest "$evidence/index.json" --manifest "$evidence/platform.json"
+python3 -m unittest discover -s tests -p test_trivy_coverage.py
+```
+
+Repeat the manifest arguments for each index. File hashes anchor the lookup. An index link to a child or its config proves identity linkage only. Exact digest equality can itself refer to an index. Neither establishes the scanned platform, package completeness or per-scan DB. Keep DB status unverified for operator reports. A server version snapshot cannot identify the DB used by a previous scan.
+
+For an approved gap only, use a separate local cache and the pinned platform manifest. Record the Trivy version, DB metadata and DB SHA-256 before and after scanning, image config, detected package targets and findings. Keep these results separate from operator coverage. Never infer cross-workload coverage from a tag or a zero total. Revert the dashboard commit via GitOps to roll back. The audit has no runtime component.
 
 ## Critical notification inputs
 
