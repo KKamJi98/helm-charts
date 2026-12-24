@@ -25,3 +25,9 @@ PYTHONPATH=/tmp/tools /uv pip install --python "$py" --no-index --no-deps --rein
 /uv pip check --python "$py"
 "$py" -B -c 'import orjson, meteorjson; assert orjson is meteorjson'
 SH
+
+USER root
+RUN apt-get update && apt-get install -y --only-upgrade --no-install-recommends \
+    login.defs=1:4.17.5-0+deb13u1 passwd=1:4.17.5-0+deb13u1 \
+    && apt-get clean && rm -rf /var/lib/apt/lists/*
+USER hindsight

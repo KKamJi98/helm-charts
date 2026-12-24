@@ -1,6 +1,6 @@
 ---
 title: Private Hindsight deployment and operations
-updated: 2026-12-24T04:29:13+09:00
+updated: 2026-12-24T21:43:30+09:00
 type: runbook
 status: current
 ---
@@ -10,6 +10,10 @@ status: current
 ## 상태와 범위
 
 ### 1.3.2 직렬화 라이브러리 교체
+
+2026-12-24 후속 빌드에서 [docutils 0.23.1](https://github.com/advisories/GHSA-c3cf-rq9c-2hg9), [transformers 5.25.0](https://github.com/advisories/GHSA-p9cj-vqc4-6qf6), [Debian shadow 보안 업데이트](https://security-tracker.debian.org/tracker/CVE-2026-150246)를 적용했습니다. `httpx2`와 `httpcore2`는 2.18.2로 고정합니다. 2.3.0을 사용한 후보에서는 새 HIGH 2건이 검출됐습니다. Debian 패키지 설치 후 실행 사용자를 원래의 `hindsight`로 되돌립니다.
+
+Trivy 0.77.0과 2026-12-24 07:22 UTC DB로 기존 운영 이미지와 로컬 후보의 linux/amd64 패키지를 비교했습니다. HIGH는 69건에서 65건으로 줄었고 CRITICAL은 모두 0건입니다. 운영 digest는 그대로입니다. 승격 전에 서명과 registry digest를 검증하고 실제 임베딩 모델로 저장, 추출, 회상을 확인합니다. 단일 API Pod를 교체하면 서비스가 중단될 수 있으므로 가용성 조건을 먼저 확인합니다.
 
 [CVE-2026-120506](https://github.com/advisories/GHSA-x24x-6cph-g679) 대응으로 공식 1.3.2 기반의 [파생 이미지](../images/hindsight-security/serializer/Dockerfile)를 사용합니다. Python 3.11 amd64에서 orjson 3.12.0을 제거하고 meteorjson 3.13.0과 호환 모듈 0.1.0을 설치합니다. 앱 소스와 DB schema는 유지하고 의존성 선언만 바꿔 editable 패키지를 다시 빌드합니다. [임시 포크](https://github.com/trailofbits/meteorjson)는 2027-05-31 전에 대체 여부를 재검토합니다. 이 버전의 datetime 및 NumPy 관련 잔여 권고는 별개입니다.
 

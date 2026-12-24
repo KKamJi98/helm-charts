@@ -94,6 +94,26 @@ def record(name, content):
 
 
 class RecipeTests(unittest.TestCase):
+    def test_serializer_security_dependencies(self):
+        source = SOURCE / "serializer"
+        pins = {}
+        for line in (source / "requirements.txt").read_text().splitlines():
+            self.assertRegex(line, r"^[a-z0-9-]+==[\d.]+ --hash=sha256:[0-9a-f]{64}$")
+            name, version = line.split()[0].split("==")
+            self.assertNotIn(name, pins)
+            pins[name] = version
+        self.assertEqual(pins["docutils"], "0.23.1")
+        self.assertEqual(pins["transformers"], "5.25.0")
+        for dependency in ("httpcore2", "httpx2"):
+            self.assertEqual(pins[dependency], "2.18.2")
+        self.assertEqual(pins["meteorjson"], "3.13.0")
+        self.assertNotIn("orjson", pins)
+        recipe = (source / "Dockerfile").read_text()
+        self.assertIn("--require-hashes --no-deps -r /requirements.txt", recipe)
+        self.assertIn('/uv pip check --python "$py"', recipe)
+        self.assertIn("login.defs=1:4.17.5-0+deb13u1 passwd=1:4.17.5-0+deb13u1", recipe)
+        self.assertTrue(recipe.rstrip().endswith("USER hindsight"))
+
     def test_exact_base_tool_and_hashes(self):
         recipe = (SOURCE / "Dockerfile").read_text()
         self.assertEqual(re.findall(r"^FROM (\S+)", recipe, re.MULTILINE), [UV, BASE])
