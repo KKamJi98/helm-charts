@@ -31,6 +31,8 @@
       "targets": [
         {
           "refId": "A",
+          "instant": true,
+          "range": false,
           "expr": "sum(trivy_image_vulnerabilities{namespace=~\"$namespace\", severity=\"Critical\"})"
         }
       ],
@@ -56,6 +58,8 @@
       "targets": [
         {
           "refId": "A",
+          "instant": true,
+          "range": false,
           "expr": "sum(trivy_image_vulnerabilities{namespace=~\"$namespace\", severity=\"High\"})"
         }
       ],
@@ -81,6 +85,8 @@
       "targets": [
         {
           "refId": "A",
+          "instant": true,
+          "range": false,
           "expr": "sum(trivy_image_vulnerabilities{namespace=~\"$namespace\", severity=\"Medium\"})"
         }
       ],
@@ -106,7 +112,9 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(trivy_image_exposedsecrets{namespace=~\"$namespace\"}) or vector(0)"
+          "instant": true,
+          "range": false,
+          "expr": "sum(trivy_image_exposedsecrets{namespace=~\"$namespace\"})"
         }
       ],
       "fieldConfig": {
@@ -114,7 +122,7 @@
           "thresholds": {
             "mode": "absolute",
             "steps": [
-              { "color": "green", "value": null },
+              { "color": "blue", "value": null },
               { "color": "red", "value": 1 }
             ]
           }
@@ -132,6 +140,8 @@
       "targets": [
         {
           "refId": "A",
+          "instant": true,
+          "range": false,
           "expr": "count(group by (namespace, name) (trivy_image_vulnerabilities{namespace=~\"$namespace\",severity=\"Critical\"}))"
         }
       ],
@@ -157,7 +167,9 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(trivy_resource_configaudits{namespace=~\"$namespace\", severity=~\"Critical|High\"}) or vector(0)"
+          "instant": true,
+          "range": false,
+          "expr": "sum(trivy_resource_configaudits{namespace=~\"$namespace\", severity=~\"Critical|High\"})"
         }
       ],
       "fieldConfig": {
@@ -165,7 +177,7 @@
           "thresholds": {
             "mode": "absolute",
             "steps": [
-              { "color": "green", "value": null },
+              { "color": "blue", "value": null },
               { "color": "orange", "value": 1 }
             ]
           }

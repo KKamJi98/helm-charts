@@ -1,6 +1,6 @@
 ---
 title: Homelab security and SBOM stack
-updated: 2026-12-25T05:32:00+09:00
+updated: 2026-12-25T05:50:00+09:00
 type: architecture
 status: current
 ---
@@ -9,7 +9,9 @@ status: current
 
 ## Runtime report coverage
 
-The Grafana SBOM dashboard counts reports by namespace and report name. Its three diagnostic tables show missing Pod metric signals for Node, Cluster and AutoscalingListener owners, excluded namespace containers and reports without resource names. Check the operator namespace exclusions when changing these filters. Empty tables can also mean missing telemetry. Use the audit for UID, digest and age checks.
+Grafana SBOM panels 1-6 request instant samples. Empty input stays absent. Historical values outside Prometheus lookback do not fill the current stats. A sample can still be as old as the lookback window. Panel 5 counts distinct namespace and report name pairs with a Critical series, including a current sample of zero. A missing severity series provides no evidence of zero findings.
+
+The dashboard checks reporting gaps separately. Its three diagnostic tables show missing Pod metric signals for Node, Cluster and AutoscalingListener owners, excluded namespace containers and reports without resource names. Check the operator namespace exclusions when changing these filters. Empty tables can also mean missing telemetry. Use the audit for UID, digest and age checks.
 
 Run the collector only with an active authorized lab session. It uses the existing personal kubeconfig and explicit kkamji-lab context. Keep the output private and outside Git. It never creates scan jobs or changes permissions.
 
