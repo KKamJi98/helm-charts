@@ -4,7 +4,7 @@
   "tags": ["security", "sbom", "dependency-track", "trivy", "homelab"],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 2,
+  "version": 3,
   "refresh": "5m",
   "time": { "from": "now-24h", "to": "now" },
   "templating": {
@@ -13,7 +13,7 @@
         "name": "namespace",
         "type": "query",
         "datasource": { "type": "prometheus", "uid": "prometheus" },
-        "query": "label_values(trivy_image_vulnerabilities, namespace)",
+        "query": "label_values(kube_pod_info, namespace)",
         "includeAll": true,
         "allValue": ".*",
         "current": { "text": "All", "value": "$__all" },
@@ -25,13 +25,15 @@
     {
       "id": 1,
       "type": "stat",
-      "title": "Critical CVEs",
+      "title": "Critical findings",
       "gridPos": { "h": 4, "w": 4, "x": 0, "y": 0 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(trivy_image_vulnerabilities{namespace=~\"$namespace\", severity=\"Critical\"}) or vector(0)"
+          "instant": true,
+          "range": false,
+          "expr": "sum(trivy_image_vulnerabilities{namespace=~\"$namespace\", severity=\"Critical\"})"
         }
       ],
       "fieldConfig": {
@@ -39,7 +41,7 @@
           "thresholds": {
             "mode": "absolute",
             "steps": [
-              { "color": "green", "value": null },
+              { "color": "blue", "value": null },
               { "color": "red", "value": 1 }
             ]
           }
@@ -50,13 +52,15 @@
     {
       "id": 2,
       "type": "stat",
-      "title": "High CVEs",
+      "title": "High findings",
       "gridPos": { "h": 4, "w": 4, "x": 4, "y": 0 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(trivy_image_vulnerabilities{namespace=~\"$namespace\", severity=\"High\"}) or vector(0)"
+          "instant": true,
+          "range": false,
+          "expr": "sum(trivy_image_vulnerabilities{namespace=~\"$namespace\", severity=\"High\"})"
         }
       ],
       "fieldConfig": {
@@ -64,7 +68,7 @@
           "thresholds": {
             "mode": "absolute",
             "steps": [
-              { "color": "green", "value": null },
+              { "color": "blue", "value": null },
               { "color": "orange", "value": 1 }
             ]
           }
@@ -75,13 +79,15 @@
     {
       "id": 3,
       "type": "stat",
-      "title": "Medium CVEs",
+      "title": "Medium findings",
       "gridPos": { "h": 4, "w": 4, "x": 8, "y": 0 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(trivy_image_vulnerabilities{namespace=~\"$namespace\", severity=\"Medium\"}) or vector(0)"
+          "instant": true,
+          "range": false,
+          "expr": "sum(trivy_image_vulnerabilities{namespace=~\"$namespace\", severity=\"Medium\"})"
         }
       ],
       "fieldConfig": {
@@ -89,7 +95,7 @@
           "thresholds": {
             "mode": "absolute",
             "steps": [
-              { "color": "green", "value": null },
+              { "color": "blue", "value": null },
               { "color": "yellow", "value": 1 }
             ]
           }
@@ -106,7 +112,9 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(trivy_image_exposedsecrets{namespace=~\"$namespace\"}) or vector(0)"
+          "instant": true,
+          "range": false,
+          "expr": "sum(trivy_image_exposedsecrets{namespace=~\"$namespace\"})"
         }
       ],
       "fieldConfig": {
@@ -114,7 +122,7 @@
           "thresholds": {
             "mode": "absolute",
             "steps": [
-              { "color": "green", "value": null },
+              { "color": "blue", "value": null },
               { "color": "red", "value": 1 }
             ]
           }
@@ -125,13 +133,16 @@
     {
       "id": 5,
       "type": "stat",
-      "title": "Scanned Workloads",
+      "title": "Trivy Reports",
+      "description": "Report count only. Check the tables below for missing signals and exclusions. Scan age, runtime digest and scan DB are unverified.",
       "gridPos": { "h": 4, "w": 4, "x": 16, "y": 0 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [
         {
           "refId": "A",
-          "expr": "count(count by (namespace, resource_name) (trivy_image_vulnerabilities{namespace=~\"$namespace\"})) or vector(0)"
+          "instant": true,
+          "range": false,
+          "expr": "count(group by (namespace, name) (trivy_image_vulnerabilities{namespace=~\"$namespace\",severity=\"Critical\"}))"
         }
       ],
       "fieldConfig": {
@@ -140,7 +151,7 @@
             "mode": "absolute",
             "steps": [
               { "color": "red", "value": null },
-              { "color": "green", "value": 1 }
+              { "color": "blue", "value": 1 }
             ]
           }
         },
@@ -156,7 +167,9 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(trivy_resource_configaudits{namespace=~\"$namespace\", severity=~\"Critical|High\"}) or vector(0)"
+          "instant": true,
+          "range": false,
+          "expr": "sum(trivy_resource_configaudits{namespace=~\"$namespace\", severity=~\"Critical|High\"})"
         }
       ],
       "fieldConfig": {
@@ -164,7 +177,7 @@
           "thresholds": {
             "mode": "absolute",
             "steps": [
-              { "color": "green", "value": null },
+              { "color": "blue", "value": null },
               { "color": "orange", "value": 1 }
             ]
           }
@@ -345,6 +358,63 @@
           "expr": "sum(rate(http_server_requests_seconds_count{job=~\".*dependency-track.*\"}[5m]))",
           "legendFormat": "req_per_sec"
         }
+      ]
+    },
+    {
+      "id": 16,
+      "type": "table",
+      "title": "Missing Pod report signal",
+      "description": "Running Node, Cluster and AutoscalingListener pods without a matching Pod metric by namespace, pod and container. Includes init containers. Check UID, digest and age with the offline audit. An empty table cannot prove coverage.",
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 32 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "instant": true,
+          "expr": "group by (namespace, pod, container) ((kube_pod_container_info{namespace=~\"$namespace\",namespace!~\"ci-pr|ci-full\"} or kube_pod_init_container_info{namespace=~\"$namespace\",namespace!~\"ci-pr|ci-full\"}) and on (namespace, pod, uid) kube_pod_info{created_by_kind=~\"Node|Cluster|AutoscalingListener\"} and on (namespace, pod, uid) (kube_pod_status_phase{phase=\"Running\"} == 1)) unless on (namespace, pod, container) label_replace(label_replace(trivy_image_vulnerabilities{resource_kind=\"Pod\",severity=\"Critical\"}, \"pod\", \"$1\", \"resource_name\", \"(.+)\"), \"container\", \"$1\", \"container_name\", \"(.+)\")"
+        }
+      ],
+      "transformations": [
+        { "id": "organize", "options": { "excludeByName": { "Time": true, "Value": true } } }
+      ]
+    },
+    {
+      "id": 17,
+      "type": "table",
+      "title": "Excluded by namespace",
+      "description": "Running containers in ci-pr and ci-full. Cross-check the configured exclusions with the offline audit.",
+      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 32 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "instant": true,
+          "expr": "group by (namespace, pod, container) ((kube_pod_container_info{namespace=~\"$namespace\",namespace=~\"ci-pr|ci-full\"} or kube_pod_init_container_info{namespace=~\"$namespace\",namespace=~\"ci-pr|ci-full\"}) and on (namespace, pod, uid) (kube_pod_status_phase{phase=\"Running\"} == 1))"
+        }
+      ],
+      "transformations": [
+        { "id": "organize", "options": { "excludeByName": { "Time": true, "Value": true } } }
+      ]
+    },
+    {
+      "id": 18,
+      "type": "table",
+      "title": "Reports without resource names",
+      "description": "Long resource names can be omitted from labels. Resolve these reports by owner UID before counting gaps.",
+      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 32 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "instant": true,
+          "expr": "group by (namespace, name, resource_kind, container_name) (trivy_image_vulnerabilities{namespace=~\"$namespace\",resource_name=\"\",severity=\"Critical\"})"
+        }
+      ],
+      "transformations": [
+        { "id": "organize", "options": { "excludeByName": { "Time": true, "Value": true } } }
       ]
     }
   ]

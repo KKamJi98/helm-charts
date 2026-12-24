@@ -36,6 +36,47 @@ def samples(digest=PG187, summary: int | None = 1, detail=1, copies=1, missing=N
 
 
 class TrivyRules(unittest.TestCase):
+    def test_dashboard_current_samples(self):
+        dashboard = ROOT / "charts/security-observability/dashboards/security-sbom-overview.json"
+        panels = {p["id"]: p for p in json.loads(dashboard.read_text())["panels"]}
+        series = [
+            'trivy_image_vulnerabilities{severity="Critical",namespace="lab",name="example"}',
+            'trivy_image_vulnerabilities{severity="High",namespace="lab",name="example"}',
+            'trivy_image_vulnerabilities{severity="Medium",namespace="lab",name="example"}',
+            'trivy_image_exposedsecrets{namespace="lab"}',
+            'trivy_resource_configaudits{namespace="lab",severity="High"}',
+        ]
+        cases = []
+        for name, values, current, at in (
+            ("no series", None, None, "1m"),
+            ("past lookback", "7", None, "6m"),
+            ("stale marker", "7 stale", None, "1m"),
+            ("current zero", "7 0", 0, "1m"),
+            ("current positive", "0 3", 3, "1m"),
+        ):
+            checks = []
+            for panel_id in range(1, 7):
+                target, = panels[panel_id]["targets"]
+                self.assertIs(target.get("instant"), True)
+                self.assertIs(target.get("range"), False)
+                # Panel 5 counts a report even when its Critical sample is zero.
+                value = 1 if panel_id == 5 else current
+                checks.append({
+                    "expr": target["expr"].replace("$namespace", "lab"),
+                    "eval_time": at,
+                    "exp_samples": [] if current is None else [{"labels": "{}", "value": value}],
+                })
+            cases.append({
+                "name": name,
+                "interval": "1m",
+                "input_series": [{"series": metric, "values": values} for metric in series] if values else [],
+                "promql_expr_test": checks,
+            })
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "dashboard.yaml").write_text(yaml.safe_dump({"tests": cases}))
+            tool = os.environ.get("PROMTOOL_BIN", "promtool")
+            subprocess.run([tool, "test", "rules", "dashboard.yaml"], check=True, cwd=tmp, timeout=60)
+
     def test_exposed_secret_lifecycle(self):
         chart = ROOT / "charts/security-observability"
         rendered = subprocess.check_output([
