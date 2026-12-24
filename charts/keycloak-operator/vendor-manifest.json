@@ -53,7 +53,7 @@
     }
   ],
   "images": {
-    "operator": "quay.io/keycloak/keycloak-operator@sha256:d3b4c5060e2d654075e078fcfcba27c27e9dfd04e6462a39f5d3b00ae64fdf1f",
+    "operator": "quay.io/keycloak/keycloak-operator@sha256:0463b4a4ec9ffe2b153a665e4ed9289cbd7f04dff3388125dbc64f6ec6fbbae7",
     "keycloak": "quay.io/keycloak/keycloak@sha256:2fb894a2f22d48cecaf538fa7c552e6cbd8958dbd4f39f5c2718fbdf37778b17"
   }
 }
