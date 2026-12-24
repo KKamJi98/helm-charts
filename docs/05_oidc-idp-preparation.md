@@ -1,6 +1,6 @@
 ---
 title: Keycloak OIDC IdP preparation
-updated: 2026-12-23T12:01:12+09:00
+updated: 2026-12-24T21:56:20+09:00
 type: runbook
 status: current
 ---
@@ -77,7 +77,9 @@ Argo Helm parameter를 `--set-string productionPhase=application`으로 반영�
 - Kubernetes resources commit: `5c694d2ae51b8939a5d4d49b244572b2d535233d`.
 - Keycloak source/docs commit: `25276dfef2cd63ca74882346ba44a4d90cf31488`.
 - Server: `quay.io/keycloak/keycloak@sha256:2fb894a2f22d48cecaf538fa7c552e6cbd8958dbd4f39f5c2718fbdf37778b17`.
-- Operator: `quay.io/keycloak/keycloak-operator@sha256:d3b4c5060e2d654075e078fcfcba27c27e9dfd04e6462a39f5d3b00ae64fdf1f`.
+- Operator: `quay.io/keycloak/keycloak-operator@sha256:0463b4a4ec9ffe2b153a665e4ed9289cbd7f04dff3388125dbc64f6ec6fbbae7`.
+
+2026-12-24에는 26.8.4 Operator의 UBI 보안 패키지 갱신본을 선택했습니다. CVE-2026-149235 관련 nspr와 nss 패키지 6개의 HIGH가 해소됩니다. 서버와 DB 이미지는 유지합니다. 롤백 시 Operator digest만 이전 값으로 복원하고 기존 서버 Pod와 DB 상태를 확인합니다.
 
 공식 26.8.4 설치 번들에서 네 CRD는 기존 파일과 바이트 단위로 같습니다.
 Operator YAML에는 버전, 빌드 메타데이터와 이미지 변경이 있습니다. 렌더 시 Operator와 관련 서버 이미지 두 곳에 digest를 적용합니다.
