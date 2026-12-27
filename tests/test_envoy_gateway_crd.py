@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import importlib.util
 import io
+import json
 import os
 import shutil
 import subprocess
@@ -64,6 +65,73 @@ def render(chart):
     if result.returncode:
         raise AssertionError(result.stderr.decode())
     return result.stdout.decode()
+
+
+class IssuerTransportTests(unittest.TestCase):
+    def test_private_fixture(self):
+        path = ROOT / "tests/fixtures/lab-issuer/objects.yaml"
+        policy, proxy, discovery, keys, gateway, route = yaml.safe_load_all(path.read_text())
+        docs = [policy, proxy, discovery, keys, gateway, route]
+        self.assertEqual([d["kind"] for d in docs], [
+            "NetworkPolicy", "EnvoyProxy", "HTTPRouteFilter", "HTTPRouteFilter", "Gateway", "HTTPRoute",
+        ])
+        name = "lab-issuer-check"
+        for d in docs:
+            self.assertEqual(d["metadata"]["namespace"], "envoy-gateway-system")
+            self.assertTrue(d["metadata"]["name"].startswith(name))
+        self.assertEqual(proxy["metadata"]["name"], name)
+        self.assertFalse(proxy["spec"]["mergeGateways"])
+        provider = proxy["spec"]["provider"]["kubernetes"]
+        service = provider["envoyService"]
+        self.assertEqual(service["type"], "ClusterIP")
+        for meta in [service, gateway["metadata"], route["metadata"]]:
+            self.assertEqual(meta["annotations"], {
+                "external-dns.alpha.kubernetes.io/controller": "lab-issuer-disabled"
+            })
+        deploy = provider["envoyDeployment"]
+        self.assertEqual(deploy["replicas"], 1)
+        self.assertRegex(deploy["container"]["image"], r"^docker.io/envoyproxy/envoy@sha256:[a-f0-9]{64}$")
+        labels = {"kkamji.net/access": name}
+        self.assertEqual(deploy["pod"]["labels"], labels)
+        self.assertEqual(policy["spec"], {
+            "podSelector": {"matchLabels": labels}, "policyTypes": ["Ingress"]
+        })
+        self.assertEqual(gateway["metadata"]["name"], name)
+        self.assertEqual(gateway["spec"]["infrastructure"]["parametersRef"]["name"], name)
+        [listener] = gateway["spec"]["listeners"]
+        self.assertNotIn("hostname", listener)
+        self.assertEqual((listener["protocol"], listener["port"]), ("HTTPS", 443))
+        self.assertEqual(listener["allowedRoutes"]["namespaces"], {"from": "Same"})
+        self.assertEqual(listener["tls"]["mode"], "Terminate")
+        self.assertEqual(listener["tls"]["certificateRefs"], [
+            {"group": "", "kind": "Secret", "name": "wildcard-kkamji-net-tls"}
+        ])
+        self.assertNotIn("hostnames", route["spec"])
+        self.assertEqual(route["spec"]["parentRefs"], [{
+            "group": "gateway.networking.k8s.io", "kind": "Gateway", "name": name, "sectionName": "https"
+        }])
+        paths = ["/.well-known/openid-configuration", "/keys.json"]
+        rules = route["spec"]["rules"]
+        self.assertEqual(len(rules), 2)
+        bodies = []
+        for rule, ref, suffix in zip(rules, [discovery, keys], paths, strict=True):
+            self.assertEqual(set(rule), {"matches", "filters"})
+            self.assertEqual(rule["matches"], [
+                {"method": "GET", "path": {"type": "Exact", "value": "/oidc/kkamji-lab" + suffix}}
+            ])
+            self.assertEqual(rule["filters"], [{
+                "type": "ExtensionRef", "extensionRef": {
+                    "group": "gateway.envoyproxy.io", "kind": "HTTPRouteFilter", "name": ref["metadata"]["name"]
+                }
+            }])
+            response = ref["spec"]["directResponse"]
+            self.assertEqual((response["statusCode"], response["contentType"]), (200, "application/json"))
+            self.assertEqual(response["body"]["type"], "Inline")
+            bodies.append(json.loads(response["body"]["inline"]))
+        issuer = "https://lab-issuer-check.kkamji.net/oidc/kkamji-lab"
+        self.assertEqual(bodies[0]["issuer"], issuer)
+        self.assertEqual(bodies[0]["jwks_uri"], issuer + paths[1])
+        self.assertEqual(bodies[1], {"keys": []})
 
 
 class BackportTests(unittest.TestCase):
