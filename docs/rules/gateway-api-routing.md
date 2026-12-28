@@ -1,6 +1,6 @@
 ---
 title: Gateway API routing rules
-updated: 2026-12-24T04:28:33+09:00
+updated: 2026-12-28T14:22:49+09:00
 type: rule
 status: current
 ---
@@ -51,6 +51,23 @@ and the platform's new values schema constrains only this discovery block.
 Public controller/vendor/class/certificate/DNS and all existing admin/login
 contracts stay unchanged. Admission, DNS/CNI, HTTPS and human ceremonies remain
 parent-owned checks; source render is not runtime acceptance.
+
+## Synthetic admission integration
+
+The [offline renderer](../../tests/fixtures/admission_isolation.py) belongs outside
+the deployment charts. It returns two disposable namespaces, eight admission
+policies, eight bindings and a separate list of server dry-run probes. Never
+persist a probe. All parents are absent and hostnames use the reserved
+invalid domain. No default Gateway, backend, DNS, credentials or grant is needed.
+
+Reserve a fresh random prefix and check for collisions before creating anything.
+Both policy and binding constrain the namespace names, API version, resource,
+operation and probe names. Establish the unbound CREATE baseline, check
+policy type status before binding, then compare exact named denials and allowed
+controls. A schema error or RBAC denial is not evidence of a policy decision.
+Unbind, replay identical inputs, then remove the policies. Check namespace
+contents before UID-guarded deletion. Stop on unexpected ownership or contents.
+This exercise does not validate updates, controller routing or production policy.
 
 ## Envoy Gateway image override
 
