@@ -1,6 +1,6 @@
 ---
 title: Gateway API routing rules
-updated: 2026-12-24T04:28:33+09:00
+updated: 2026-12-28T13:12:30+09:00
 type: rule
 status: current
 ---
@@ -51,6 +51,26 @@ and the platform's new values schema constrains only this discovery block.
 Public controller/vendor/class/certificate/DNS and all existing admin/login
 contracts stay unchanged. Admission, DNS/CNI, HTTPS and human ceremonies remain
 parent-owned checks; source render is not runtime acceptance.
+
+## Temporary document publisher admission test
+
+The [isolated fixture](../../tests/fixtures/isolated_publisher.py) renders two
+ValidatingAdmissionPolicy pairs, two inline responses and one HTTPRoute.
+It is outside the chart. Resolve the approved username in memory. Check the
+host, names, TLS, DNS ownership, all existing parent references and release
+state before a run. Do not claim an active host. Dry-run the objects and
+prove another publisher already passes authorization on the same request.
+
+Check policy status before binding. Prove denials with server dry-runs before
+creating the filters and attaching the route. Recheck after attachment.
+Remove the owned route first, verify both 404s, then remove filters, bindings
+and policies by UID. If admission blocks cleanup, remove only the owned
+binding first. Confirm the pre-test authorization result and baseline.
+
+The fixture reserves an explicit hostname on the named listener and pins the
+trial names and JSON. It does not protect wildcard or hostless routes, DNS,
+other policy attachments, cluster administrators or admission changes.
+It must never establish issuer trust.
 
 ## Envoy Gateway image override
 
