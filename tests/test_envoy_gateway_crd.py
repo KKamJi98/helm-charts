@@ -66,6 +66,48 @@ def render(chart):
     return result.stdout.decode()
 
 
+class AdmissionIsolationTests(unittest.TestCase):
+    def test_synthetic_create_scope(self):
+        path = ROOT / "tests/fixtures/admission_isolation.py"
+        spec = importlib.util.spec_from_file_location("admission_isolation", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        for bad in ("", "*", "default", "adm-0123456789ab/other"):
+            with self.assertRaises(ValueError):
+                module.render(bad)
+        prefix = "adm-0123456789ab"
+        namespaces, policies, bindings, probes = module.render(prefix)
+        self.assertEqual([len(x) for x in (namespaces, policies, bindings, probes)], [2, 8, 8, 57])
+        self.assertEqual(sum(row["deny"] for row in probes), 31)
+        self.assertNotIn("kkamji.net", repr(probes))
+        labels = [prefix + "-a", prefix + "-b"]
+        self.assertEqual([n["metadata"]["name"] for n in namespaces], labels)
+        for policy, binding in zip(policies, bindings, strict=True):
+            name = policy["metadata"]["name"]
+            self.assertEqual(binding["spec"]["policyName"], name)
+            self.assertEqual(binding["spec"]["validationActions"], ["Deny"])
+            limits = policy["spec"]["matchConstraints"]
+            self.assertEqual(limits, binding["spec"]["matchResources"])
+            self.assertEqual(limits["namespaceSelector"]["matchExpressions"], [
+                {"key": "kubernetes.io/metadata.name", "operator": "In", "values": labels}])
+            rule, = limits["resourceRules"]
+            self.assertEqual(rule["operations"], ["CREATE"])
+            self.assertEqual(rule["scope"], "Namespaced")
+            self.assertEqual(limits["matchPolicy"], "Exact")
+            samples = [t for t in probes if t["policy"] == name]
+            self.assertEqual({t["deny"] for t in samples}, {False, True})
+            self.assertEqual(rule["resourceNames"], [t["object"]["metadata"]["name"] for t in samples])
+            for t in samples:
+                obj = t["object"]
+                self.assertIn(obj["metadata"]["namespace"], labels)
+                self.assertEqual(rule["resources"], [module.TYPES[obj["kind"]]])
+                self.assertEqual(obj["apiVersion"], rule["apiGroups"][0] + "/" + rule["apiVersions"][0])
+                self.assertNotIn("backendRefs", repr(obj))
+                for ref in obj["spec"].get("parentRefs", []):
+                    self.assertTrue(ref["name"].startswith(prefix + "-"))
+                    self.assertIn(ref.get("namespace", labels[0]), labels)
+
+
 class BackportTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
