@@ -1,6 +1,6 @@
 ---
 title: Istio 1.31.4 Ambient Mode mesh architecture and operations
-updated: 2026-11-25T15:40:00+09:00
+updated: 2026-12-28T17:16:46+09:00
 type: runbook
 status: current
 ---
@@ -62,3 +62,12 @@ Check live HBONE mTLS counters on `ztunnel` (`:15020/metrics` or Prometheus):
 Rollback:
 - Remove `managedNamespaceMetadata.labels` from `charts/argo-applications/personal_local_values.yaml` (or run `kubectl label ns <ns> istio.io/dataplane-mode- --context kkamji-lab`). `istio-cni-node` detaches in-pod redirection dynamically with zero pod restarts.
 - If a pod ever loses in-pod `:15008` HBONE enrollment after an unclean node reboot (`Connection refused (os error 111)` on `:15008`), restart only the `istio-cni-node` pod on that worker (`kubectl delete pod <istio-cni-node-pod> -n istio-system --context kkamji-lab`) so it re-scans running pod netns and updates `ztunnel` without restarting stateful workloads.
+
+## Platform task maintenance boundary
+
+The [personal root](../charts/argo-applications/personal_local_values.yaml)
+keeps the platform Application as the sole owner of its ambient namespace
+metadata. The independent task ingest hold shares the existing namespace
+without changing its labels or adding workloads. Its explicit requireExistingNamespace flag removes CreateNamespace=true on a private copy of the inherited sync policy. Verify the gateway-only API
+network policy and the [two exact route denials](rules/gateway-api-routing.md#independent-platform-task-ingest-hold)
+before changing API versions.

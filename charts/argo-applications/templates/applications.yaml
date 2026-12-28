@@ -47,6 +47,10 @@ spec:
     {{- $syncPolicy = $app.syncPolicy }}
   {{- end }}
 {{- end }}
+{{- if and $app.requireExistingNamespace $syncPolicy }}
+  {{- $syncPolicy = deepCopy $syncPolicy }}
+  {{- $_ := set $syncPolicy "syncOptions" (without (default (list) $syncPolicy.syncOptions) "CreateNamespace=true") }}
+{{- end }}
 {{- if $syncPolicy }}
   syncPolicy:
 {{ toYaml $syncPolicy | nindent 4 }}

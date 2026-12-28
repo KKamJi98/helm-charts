@@ -53,6 +53,21 @@ applications:
       helm:
         valueFiles:
           - values.yaml
+  # Keep the two machine routes closed through platform upgrades and rollbacks.
+  platform-task-ingest-hold:
+    enabled: true
+    name: platform-task-ingest-hold
+    requireExistingNamespace: true
+    project: personal
+    destination:
+      namespace: kkamji-platform
+    source:
+      repoURL: https://github.com/KKamJi98/helm-charts.git
+      targetRevision: main
+      path: charts/platform-task-ingest-hold
+      helm:
+        valueFiles:
+          - kkamji_local_values.yaml
   kkamji-platform:
     enabled: true
     name: kkamji-platform
