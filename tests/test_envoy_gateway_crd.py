@@ -68,6 +68,50 @@ def render(chart):
 
 
 class IssuerTransportTests(unittest.TestCase):
+    def test_public_transport_only(self):
+        fixture = ROOT / "tests/fixtures/lab-issuer/public-check.yaml"
+        discovery, keys, route = yaml.safe_load_all(fixture.read_text())
+        name = "oidc-check-9ec2e0446919"
+        namespace = "envoy-gateway-system"
+        host = "demo.kkamji.net"
+        issuer = f"https://{host}/{name}"
+        self.assertEqual(route["kind"], "HTTPRoute")
+        self.assertEqual(route["metadata"], {
+            "name": name, "namespace": namespace,
+            "annotations": {"external-dns.alpha.kubernetes.io/controller": "lab-issuer-disabled"},
+        })
+        rules = []
+        for obj, suffix, path, payload in [
+            (discovery, "discovery", ".well-known/openid-configuration", {
+                "issuer": issuer, "jwks_uri": issuer + "/keys.json",
+                "response_types_supported": ["id_token"], "subject_types_supported": ["public"],
+                "id_token_signing_alg_values_supported": ["RS256"],
+            }),
+            (keys, "keys", "keys.json", {"keys": []}),
+        ]:
+            ref = f"{name}-{suffix}"
+            self.assertEqual(obj["kind"], "HTTPRouteFilter")
+            self.assertEqual(obj["metadata"], {"name": ref, "namespace": namespace})
+            self.assertEqual(obj["spec"], {"directResponse": {
+                "statusCode": 200, "contentType": "application/json",
+                "header": {"set": [
+                    {"name": "Cache-Control", "value": "no-store"},
+                    {"name": "X-Content-Type-Options", "value": "nosniff"},
+                ]},
+                "body": {"type": "Inline", "inline": json.dumps(payload, separators=(",", ":"))},
+            }})
+            rules.append({
+                "matches": [{"method": "GET", "path": {"type": "Exact", "value": f"/{name}/{path}"}}],
+                "filters": [{"type": "ExtensionRef", "extensionRef": {
+                    "group": "gateway.envoyproxy.io", "kind": "HTTPRouteFilter", "name": ref,
+                }}],
+            })
+        self.assertEqual(route["spec"], {
+            "parentRefs": [{"group": "gateway.networking.k8s.io", "kind": "Gateway",
+                            "name": "kkamji", "sectionName": "https"}],
+            "hostnames": [host], "rules": rules,
+        })
+
     def test_private_fixture(self):
         path = ROOT / "tests/fixtures/lab-issuer/objects.yaml"
         policy, proxy, discovery, keys, gateway, route = yaml.safe_load_all(path.read_text())

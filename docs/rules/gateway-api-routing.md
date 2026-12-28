@@ -1,6 +1,6 @@
 ---
 title: Gateway API routing rules
-updated: 2026-12-27T08:46:00+09:00
+updated: 2026-12-28T12:47:05+09:00
 type: rule
 status: current
 ---
@@ -67,6 +67,21 @@ validate all six objects with a server dry-run, and record the public Gateway
 and DNS baseline. Stop if the generated Service is externally reachable.
 Remove only the resources created by the test, keeping the ingress policy
 until the test proxy has terminated. Recheck the public Gateway and DNS.
+
+## Temporary public transport check
+
+The [public fixture](../../tests/fixtures/lab-issuer/public-check.yaml) lives outside
+the Argo CD charts. Run only with approval for this host and both paths. Check
+that the host is unused, both paths return 404 and no release is reconciling
+the shared listener. Record DNS, TLS, Gateway, route and application baselines.
+Dry-run all three objects. Create the two inline filters first and attach
+both exact GETs in a single HTTPRoute. Keep the ExternalDNS exclusion.
+Never register the synthetic issuer or assign a signing key.
+
+Check HTTPS, JSON bytes, empty keys, cache policy and adjacent 404 responses.
+On success or failure, remove the owned route first using its UID, wait for
+both 404 responses and remove only the two owned filters. Recheck baselines.
+Do not apply the directory or reuse the fixture without a new preflight.
 
 ## Envoy Gateway image override
 
