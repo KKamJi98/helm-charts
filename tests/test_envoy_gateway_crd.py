@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import importlib.util
 import io
+import json
 import os
 import shutil
 import subprocess
@@ -64,6 +65,47 @@ def render(chart):
     if result.returncode:
         raise AssertionError(result.stderr.decode())
     return result.stdout.decode()
+
+
+class PublisherPolicyTests(unittest.TestCase):
+    def test_two_documents_and_narrow_bindings(self):
+        path = ROOT / "tests/fixtures/isolated_publisher.py"
+        spec = importlib.util.spec_from_file_location("isolated_publisher", path)
+        trial = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(trial)
+        with self.assertRaises(ValueError):
+            trial.render("")
+        rp, rb, fp, fb, discovery, keys, route = trial.render("fixture-only")
+        for policy, binding, resource in [(rp, rb, "httproutes"), (fp, fb, "httproutefilters")]:
+            self.assertEqual(policy["kind"], "ValidatingAdmissionPolicy")
+            self.assertEqual(policy["spec"]["failurePolicy"], "Fail")
+            rule, = policy["spec"]["matchConstraints"]["resourceRules"]
+            self.assertEqual(rule["resources"], [resource])
+            self.assertEqual(rule["operations"], ["CREATE", "UPDATE", "DELETE"])
+            self.assertIn(trial.NAME, policy["spec"]["matchConditions"][0]["expression"])
+            self.assertEqual(policy["spec"]["validations"][0]["expression"],
+                             'request.userInfo.username == "fixture-only"')
+            self.assertEqual(binding["kind"], "ValidatingAdmissionPolicyBinding")
+            self.assertEqual(binding["spec"], {"policyName": policy["metadata"]["name"],
+                                               "validationActions": ["Deny"]})
+        self.assertEqual(route["spec"]["hostnames"], ["demo.kkamji.net"])
+        self.assertEqual(route["metadata"]["annotations"], {
+            "external-dns.alpha.kubernetes.io/controller": "lab-issuer-disabled"})
+        prefix = "/" + trial.NAME
+        issuer = "https://demo.kkamji.net" + prefix
+        for rule, obj, suffix in zip(route["spec"]["rules"], [discovery, keys],
+                                     ["/.well-known/openid-configuration", "/keys.json"], strict=True):
+            self.assertEqual(set(rule), {"matches", "filters"})
+            self.assertEqual(rule["matches"], [{"method": "GET", "path": {
+                "type": "Exact", "value": prefix + suffix}}])
+            self.assertEqual(rule["filters"][0]["extensionRef"]["name"], obj["metadata"]["name"])
+            body = obj["spec"]["directResponse"]["body"]["inline"]
+            self.assertIn(json.dumps(body), fp["spec"]["validations"][1]["expression"])
+            if obj is keys:
+                self.assertEqual(json.loads(body), {"keys": []})
+            else:
+                self.assertEqual(json.loads(body)["issuer"], issuer)
+                self.assertEqual(json.loads(body)["jwks_uri"], issuer + "/keys.json")
 
 
 class BackportTests(unittest.TestCase):
