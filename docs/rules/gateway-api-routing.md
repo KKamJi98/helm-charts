@@ -1,6 +1,6 @@
 ---
 title: Gateway API routing rules
-updated: 2026-12-24T04:28:33+09:00
+updated: 2026-12-28T17:16:46+09:00
 type: rule
 status: current
 ---
@@ -102,3 +102,41 @@ uv run --no-project --python 3.12 --with pyyaml python -m unittest discover \
 2. 그 다음 Hindsight rate-limit candidate를 server dry-run하고 별도 GitOps 반영한다. 서로 다른 Application의 child sync-wave만으로 선후 관계가 보장되지는 않는다. CRD dry-run은 다음 CR dry-run에 가상 schema를 제공하지 않는다.
 3. 실제 수정 schema에서 local/global 각각 `1`, 소규모 정상값, `2147483648`, `4294967295` 허용과 `0`, `-1`, `4294967296`, 소수, 문자열 거절을 확인한다. global runtime 서비스 활성화는 이 검증에 포함하지 않는다. route-local 429/refill 회복, 413, 기존 인증/MCP streaming은 이후 인수한다. source 테스트 통과를 실제 rate limiting 완료로 표시하지 않는다.
 4. 공식 chart 1.8.2 이상으로 올리는 별도 변경에서 전체 workload/image diff를 검토하고 이 script, 전용 backport 테스트/CI 및 예외 문구를 제거하거나 정식 chart 검사로 교체한다. 최신 chart에 이 patch를 확장하지 않는다. rollback 시에도 1.36 admission 결함이 재발하므로 단순 int32 복원 대신 새 rateLimit 사용 철회와 수정 schema 보존을 우선 검토한다.
+
+## Independent platform task ingest hold
+
+The [personal root](../../charts/argo-applications/personal_local_values.yaml)
+owns a separate [hold chart](../../charts/platform-task-ingest-hold/templates/hold.yaml)
+in the existing platform namespace. This temporary maintenance release follows
+this repository's main independently of the platform deploy ref. It owns only
+an Envoy HTTPRouteFilter and HTTPRoute. It does not manage the namespace,
+Gateway, certificate, Service, credentials or app deployment.
+
+The HTTPS listener matches only the exact paths `/api/ingest/tasks/hermes`
+and `/api/ingest/tasks/herdr` on the platform hostname. The response is 403
+with `Cache-Control: no-store`, `X-Task-Ingest-Hold: active` and the existing
+HSTS duration. Exact routes precede the existing /api prefix. The owner WORK
+and Dot session endpoints and other feeds retain their normal routing.
+
+Before any app upgrade or rollback, stop new starts and prove an empty
+collector group. Merge the reviewed hold independently. Verify Synced and
+Healthy and the current listener's Accepted and ResolvedRefs conditions.
+Require both marked denials on every gateway replica, including connections
+opened before the change. Recheck ingress, API ClusterIP, network isolation,
+aliases, normalized requests, alternate gateways and quiescent source
+sequences. A redirect must end at the denied canonical path. An anonymous
+401 cannot prove the hold. Keep the hold if any proof is missing.
+
+After a gate-aware release, require the actual Pod image ID to match the
+reviewed pin, one stable ready and serving EndpointSlice target per family
+with matching Pod UID and IP, no draining target and owner confirmation of
+the serialized cutoff. Repeat denial probes through rollback. Never remove
+the hold while any legacy API can serve traffic. Removal requires a separate
+reviewed personal-root change and verification that only these two objects
+are pruned. Keep writers disabled until separate activation approval.
+
+The [isolated tests](../../tests/test_platform_task_hold.py) exercise the
+translated route order and live RDS changes on loopback HTTP/1.1 and HTTP/2
+connections. They replace unrelated upstreams with empty fixture responses.
+They cannot attest live policy enforcement, remote proxy convergence or
+requests already forwarded before the hold.

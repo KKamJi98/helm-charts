@@ -3,6 +3,10 @@ on:
   pull_request:
     paths:
       - "charts/envoy-gateway/**"
+      - "charts/platform-task-ingest-hold/**"
+      - "charts/argo-applications/personal_local_values.yaml"
+      - "charts/argo-applications/templates/applications.yaml"
+      - "tests/test_platform_task_hold.py"
       - "scripts/patch_envoy_gateway_crd.py"
       - "tests/test_envoy_gateway_crd.py"
       - ".github/workflows/envoy-gateway-lint.yml"
@@ -10,6 +14,10 @@ on:
     branches: [main]
     paths:
       - "charts/envoy-gateway/**"
+      - "charts/platform-task-ingest-hold/**"
+      - "charts/argo-applications/personal_local_values.yaml"
+      - "charts/argo-applications/templates/applications.yaml"
+      - "tests/test_platform_task_hold.py"
       - "scripts/patch_envoy_gateway_crd.py"
       - "tests/test_envoy_gateway_crd.py"
       - ".github/workflows/envoy-gateway-lint.yml"
@@ -46,3 +54,7 @@ jobs:
         run: >-
           uv run --no-project --python 3.12 --with pyyaml python -m unittest discover
           -s tests -p test_envoy_gateway_crd.py -v
+      - name: Independent platform task hold and personal Application
+        run: |
+          helm lint charts/platform-task-ingest-hold -n kkamji-platform -f charts/platform-task-ingest-hold/kkamji_local_values.yaml
+          uv run --no-project --python 3.12 --with pyyaml python -m unittest discover -s tests -p test_platform_task_hold.py -v

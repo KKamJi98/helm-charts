@@ -1,6 +1,6 @@
 ---
 title: Makefile operations
-updated: 2026-11-25T21:59:24+09:00
+updated: 2026-12-28T17:16:46+09:00
 type: runbook
 status: current
 ---
@@ -123,3 +123,16 @@ kubectl get externalsecrets --context kkamji-lab -n argocd
 CI, render, sync/health는 서로 다른 증거입니다. 한 단계가 통과했다고 다른 단계를 성공으로 표시하지 않습니다.
 
 The hindsight-dot secret helper has opt-in --durable-registration and --registration-key for a dedicated owner-only key file. It never imports old runtime bundles or writes AWS; see [synthetic DCR storage](05_hindsight-dot.md#durable-dcr-registration-revocable-synthetic-sessions).
+
+## Task hold verification
+
+The existing Envoy Gateway job also lints the independent hold with its
+personal values and tests the rendered child and route contracts. The
+optional data-plane test needs independently verified local executables.
+Set `HELM_BIN` to Helm 4.2.1, `EGCTL_BIN` to egctl 1.8.2 and `ENVOY_BIN`
+to Envoy 1.38.1. Supply a private, disposable platform Helm render through
+`PLATFORM_RENDER` to include the actual service routes. Keep it out of Git.
+Run `uv run --no-project --python 3.12 --with pyyaml --with h2==4.3.0 python -m unittest discover -s tests -p test_platform_task_hold.py`.
+The isolated listener is loopback-only. The test checks the translated
+match order, normalization, exact header markers and connection reuse.
+See the [release boundary](rules/gateway-api-routing.md#independent-platform-task-ingest-hold).

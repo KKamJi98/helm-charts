@@ -1,0 +1,5 @@
+apiVersion: v2
+name: platform-task-ingest-hold
+description: Independent denial of the two platform machine task feeds during API transitions
+type: application
+version: 0.1.0

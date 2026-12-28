@@ -1,0 +1,49 @@
+{{- if or (ne .Release.Namespace "kkamji-platform") (ne .Values.mode "deny") }}
+{{- fail "The task hold requires the personal platform namespace and explicit deny mode" }}
+{{- end }}
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: HTTPRouteFilter
+metadata:
+  name: platform-task-ingest-hold
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  directResponse:
+    statusCode: 403
+    header:
+      set:
+        - name: Cache-Control
+          value: no-store
+        - name: X-Task-Ingest-Hold
+          value: active
+        - name: Strict-Transport-Security
+          value: max-age=300
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: platform-task-ingest-hold
+  namespace: {{ .Release.Namespace }}
+spec:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: kkamji
+      namespace: envoy-gateway-system
+      sectionName: https
+  hostnames: [platform.kkamji.net]
+  rules:
+    - matches:
+        - path:
+            type: Exact
+            value: /api/ingest/tasks/hermes
+        - path:
+            type: Exact
+            value: /api/ingest/tasks/herdr
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.envoyproxy.io
+            kind: HTTPRouteFilter
+            name: platform-task-ingest-hold
