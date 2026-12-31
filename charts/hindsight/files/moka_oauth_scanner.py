@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import re
 import subprocess
+from datetime import datetime
 from pathlib import Path
 
 MAX_SUMMARY_CHARS = 4000
@@ -45,6 +48,94 @@ RECALL_PRIVATE = re.compile(
     r"(?:postgres(?:ql)?|mysql|mongodb)://[^\s/]+:[^\s/]+@",
     re.IGNORECASE,
 )
+
+
+# Digest-only pins from wiki_fact_projection.recall_pins. Rotate with the reviewed catalog,
+# never from recall data. A rephrased extraction is not the approved policy text.
+WIKI_PINS = frozenset(
+    {
+        "7db3eed63602358254912201295eba8931cf6ba3b53cf171e4b12dbec4f66ae5",
+        "cba9736bf2ecd47f2d9628a641af86a84430b9f84d82a710a261113378807161",
+    }
+)
+WIKI_FIELDS = ("event_id", "goal_id", "revision", "source_commit", "source_blob", "locator")
+
+
+def wiki_proof(meta, document, text):
+    if not isinstance(text, str) or not isinstance(document, str):
+        return None
+    proof = {name: meta.get(name) for name in WIKI_FIELDS}
+    if not all(isinstance(v, str) for v in proof.values()):
+        return None
+    if document != "wiki-" + proof["event_id"] or meta.get("document_id", document) != document:
+        return None
+    try:
+        digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    except UnicodeEncodeError:
+        return None
+    if meta.get("content_sha256", digest) != digest:
+        return None
+    fields = [
+        proof["event_id"],
+        proof["goal_id"],
+        document,
+        proof["revision"],
+        proof["source_commit"],
+        proof["source_blob"],
+        proof["locator"],
+        digest,
+    ]
+    pin = hashlib.sha256(json.dumps(fields, separators=(",", ":")).encode()).hexdigest()
+    if pin not in WIKI_PINS:
+        return None
+    return dict(proof, document_id=document, content_sha256=digest)
+
+
+def wiki_claim(meta, document):
+    if meta.get("origin") == "wiki_git" or any(
+        field in meta for field in (*WIKI_FIELDS, "content_sha256", "derived")
+    ):
+        return True
+    return any(
+        value is not None and (not isinstance(value, str) or value.startswith("wiki-"))
+        for value in (document, meta.get("document_id"))
+    )
+
+
+# The API extension and OAuth relay ship the same policy. Validate before flattening
+# and again on the wire, even for trusted personal summaries.
+FACT_TYPES = frozenset({"world", "experience", "observation"})
+TIME_FIELDS = ("mentioned_at", "occurred_start", "occurred_end")
+_TIMESTAMP = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
+    r"(?:\.[0-9]{1,9})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])"
+)
+
+
+def public_scalars(row):
+    if "type" in row and (not isinstance(row["type"], str) or row["type"] not in FACT_TYPES):
+        return False
+    for field in TIME_FIELDS:
+        value = row.get(field)
+        if value is None:
+            continue
+        if not isinstance(value, str) or not _TIMESTAMP.fullmatch(value):
+            return False
+        try:
+            datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return False
+    return True
+
+
+def personal_bank_matches(row):
+    """Check both native object responses and the flattened HTTP relay."""
+    get = row.get if isinstance(row, dict) else lambda key, default: getattr(row, key, default)
+    meta = get("metadata", {})
+    return isinstance(meta, dict) and all(
+        get(field, "personal") == meta.get(field, "personal") == "personal"
+        for field in ("bank_id", "bank")
+    )
 
 
 def allows_recall_text(text: str) -> bool:

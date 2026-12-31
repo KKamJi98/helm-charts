@@ -276,6 +276,7 @@ class BidirectionalAndGrokRuntimeTests(unittest.IsolatedAsyncioTestCase):
                         "bank": "personal",
                         "results": [
                             {
+                                "origin": "owner_summary",
                                 "text": "synced fact",
                                 "type": "world",
                                 "mentioned_at": "2026-11-28T00:00:00Z",

@@ -43,8 +43,12 @@ from moka_oauth_scanner import (
     DEFAULT_SCANNER_PATH,
     MAX_SUMMARY_CHARS,
     MIN_SUMMARY_CHARS,
+    TIME_FIELDS,
     allows_recall_text,
+    personal_bank_matches,
+    public_scalars,
     safe_summary_text,
+    wiki_proof,
 )
 from pydantic import Field
 from starlette.responses import Response
@@ -467,6 +471,26 @@ class OwnerCanaryProvider(GoogleProvider):
         return identity if self.is_owner(identity) else None
 
 
+def _public_recall(item):
+    # Do not downgrade a stripped or partial Wiki proof to an owner summary.
+    if not isinstance(item, dict) or not personal_bank_matches(item):
+        return None
+    if not allows_recall_text(item.get("text")) or not public_scalars(item):
+        return None
+    fields = ("text", "type", *TIME_FIELDS)
+    public = {field: item[field] for field in fields if field in item}
+    if item.get("origin") == "wiki_git":
+        proof = wiki_proof(item, item.get("document_id"), item["text"])
+        if not proof or "content_sha256" not in item:
+            return None
+        public.update(proof)
+    elif item.get("origin") != "owner_summary":
+        return None
+    if item.keys() - public.keys() - {"origin", "bank_id"}:
+        return None
+    return public
+
+
 class HindsightRecall:
     """Calls only the recall-only extension; the bank is fixed server-side."""
 
@@ -495,20 +519,15 @@ class HindsightRecall:
         if (
             not isinstance(data, dict)
             or data.get("bank") != RECALL_BANK
-            or data.get("bank_id", RECALL_BANK) != RECALL_BANK
+            or not personal_bank_matches(data)
             or not isinstance(data.get("results"), list)
         ):
             raise ToolError("Unexpected Hindsight recall response")
-        fields = ("text", "type", "mentioned_at", "occurred_start", "occurred_end",
-                  "source_commit", "source_blob", "locator", "revision", "event_id")
         return {
             "bank": RECALL_BANK,
             "results": [
-                {k: item[k] for k in fields if k in item}
-                for item in data["results"][:MAX_RESULTS]
-                if isinstance(item, dict)
-                and item.get("bank_id", RECALL_BANK) == RECALL_BANK
-                and allows_recall_text(item.get("text"))
+                row for item in data["results"][:MAX_RESULTS]
+                if (row := _public_recall(item)) is not None
             ],
         }
 

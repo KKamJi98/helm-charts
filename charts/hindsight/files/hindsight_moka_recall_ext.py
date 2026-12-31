@@ -18,7 +18,10 @@ from hindsight_api.config import get_config
 from hindsight_api.engine.memory_engine import VALID_RECALL_FACT_TYPES, Budget
 from hindsight_api.extensions import HttpExtension
 from hindsight_api.models import RequestContext
-from moka_oauth_scanner import allows_recall_text
+from moka_oauth_scanner import (
+    TIME_FIELDS, WIKI_FIELDS, allows_recall_text, personal_bank_matches, public_scalars,
+    wiki_claim, wiki_proof,
+)
 
 BANK_ID = "personal"
 ROUTE = "/moka-recall/recall"
@@ -55,38 +58,39 @@ def _visible(fact):
     meta = getattr(fact, "metadata", None)
     tags = getattr(fact, "tags", None)
     # Older results omit bank_id. Only absence is compatible, never a conflicting or null value.
-    if getattr(fact, "bank_id", BANK_ID) != BANK_ID:
+    if not personal_bank_matches(fact):
         return None
     if (not isinstance(meta, dict) or meta.get("scope") != BANK_ID
-            or meta.get("workspace", BANK_ID) != BANK_ID or meta.get("bank_id", BANK_ID) != BANK_ID):
+            or meta.get("workspace", BANK_ID) != BANK_ID):
         return None
     if not isinstance(tags, list) or not all(isinstance(tag, str) for tag in tags):
         return None
     if not allows_recall_text(getattr(fact, "text", None)):
         return None
-    origins = {}
-    if meta.get("origin") == "wiki_git":
-        event = meta.get("event_id")
-        if (meta.get("derived") != "true" or not isinstance(event, str)
-                or not re.fullmatch("[0-9a-f]{64}", event) or not event.strip("0")
-                or getattr(fact, "document_id", None) != "wiki-" + event
-                or sorted(tags) != sorted([BANK_ID, "wiki-derived", "event:" + event])):
-            return None
-        for field, pattern in (("source_commit", "[0-9a-f]{40}"), ("source_blob", "[0-9a-f]{40}"),
-                               ("locator", r"wiki/SCHEMA\.md#L[1-9][0-9]{0,5}(?:-L[1-9][0-9]{0,5})?"),
-                               ("revision", "[1-9][0-9]{0,8}")):
-            value = meta.get(field)
-            if not isinstance(value, str) or not re.fullmatch(pattern, value) or not value.strip("0"):
-                return None
-            origins[field] = value
-        start, _, end = origins["locator"].split("#L")[1].partition("-L")
-        if end and int(end) < int(start):
-            return None
-        origins["event_id"] = event
-    elif meta.get("origin") != "owner_summary" or sorted(tags) != ["moka-visible", BANK_ID]:
+    document = getattr(fact, "document_id", None)
+    if (getattr(fact, "origin", meta.get("origin")) != meta.get("origin")
+            or getattr(fact, "scope", BANK_ID) != BANK_ID
+            or getattr(fact, "workspace", BANK_ID) != BANK_ID
+            or getattr(fact, "derived", meta.get("derived")) != meta.get("derived")
+            or meta.get("document_id", document) != document):
         return None
-    return {"text": fact.text, "type": fact.fact_type, "mentioned_at": fact.mentioned_at,
-            "occurred_start": fact.occurred_start, "occurred_end": fact.occurred_end, **origins}
+    origins = {"origin": meta.get("origin")}
+    if meta.get("origin") == "wiki_git":
+        proof = wiki_proof(meta, document, fact.text)
+        if (not proof or any(getattr(fact, k, v) != v for k, v in proof.items())
+                or meta.get("derived") != "true"
+                or sorted(tags) != ["event:" + proof["event_id"], BANK_ID, "wiki-derived"]):
+            return None
+        origins.update(proof)
+    elif (meta.get("origin") != "owner_summary" or wiki_claim(meta, document)
+          or any(hasattr(fact, field) for field in (*WIKI_FIELDS, "content_sha256", "derived"))
+          or sorted(tags) != ["moka-visible", BANK_ID]):
+        return None
+    row = {"text": fact.text, "type": getattr(fact, "fact_type", None), **origins}
+    row.update({field: getattr(fact, field, None) for field in TIME_FIELDS})
+    if not public_scalars(row) or row["type"] not in VALID_RECALL_FACT_TYPES:
+        return None
+    return row
 
 
 def _deny(status, error):
@@ -169,7 +173,7 @@ class MokaRecallHttpExtension(HttpExtension):
                 tags_match="all_strict",
                 request_context=context,
             )
-            if getattr(result, "bank_id", BANK_ID) != BANK_ID:
+            if not personal_bank_matches(result):
                 return _deny(502, "unexpected_recall_response")
             return JSONResponse(
                 {

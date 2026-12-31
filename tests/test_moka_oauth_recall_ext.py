@@ -123,7 +123,7 @@ class RecallExtensionTest(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.headers['cache-control'], 'no-store')
         self.assertEqual(res.json(), {'bank': 'personal', 'results': [{
-            'text': 'fixture fact', 'type': 'world', 'mentioned_at': '2026-11-01T00:00:00Z',
+            'origin': 'owner_summary', 'text': 'fixture fact', 'type': 'world', 'mentioned_at': '2026-11-01T00:00:00Z',
             'occurred_start': None, 'occurred_end': None}]})
         call, = self.memory.calls
         self.assertEqual((call['bank_id'], call['query']), ('personal', 'homelab'))
@@ -190,10 +190,63 @@ class RecallExtensionTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.ext_module.MokaRecallHttpExtension({'moka_recall_key': key})
 
+    def test_rejects_shadowed_origin_documents_and_scope_before_flattening(self):
+        meta = {'scope': 'personal', 'origin': 'owner_summary'}
+        valid = dict(text='neighbor', fact_type='world', mentioned_at=None, occurred_start=None,
+                     occurred_end=None, tags=['personal', 'moka-visible'], metadata=meta)
+        nested = dict(meta, document_id='wiki-' + 'a' * 64)
+        cases = [{'metadata': nested}, {'origin': 'wiki_git'}, {'origin': 'wiki_git', 'metadata': nested},
+                 {'scope': 'company'}, {'workspace': 'company'}, {'scope': None}, {'origin': None},
+                 {'workspace': None}, {'metadata': dict(meta, document_id=['wiki-x'])}]
+
+        async def recall(**kwargs):
+            bad = [SimpleNamespace(**{**valid, 'text': 'invalid', **change}) for change in cases]
+            return SimpleNamespace(results=[*bad, SimpleNamespace(**valid, origin='owner_summary',
+                                                                 scope='personal', workspace='personal')])
+
+        self.memory.recall_async = recall
+        res = self.client.post(self.url, json={'query': 'fixture'}, headers=self.ok)
+        self.assertEqual([x['text'] for x in res.json()['results']], ['neighbor'])
+
+    def test_native_result_types_and_times_are_scalar_and_bounded(self):
+        valid = dict(text='neighbor', fact_type='world', mentioned_at='2024-02-29T11:40:09.125+09:00',
+                     occurred_start=None, occurred_end='2024-02-29T02:40:09Z',
+                     tags=['personal', 'moka-visible'], metadata={'scope': 'personal', 'origin': 'owner_summary'})
+        invalid = ({'mark': 'SYNTHETIC-MARKER'}, ['SYNTHETIC-MARKER'], True, 1, 'unexpected')
+        rows = [dict(valid, **{key: value}) for key in ('fact_type', 'mentioned_at', 'occurred_start', 'occurred_end')
+                for value in invalid]
+        rows.extend(dict(valid, mentioned_at=value) for value in (
+            '2023-02-29T00:00:00Z', '2026-01-01T00:00:00+24:00', '2026-01-01T00:00:00+02:61',
+            '2026-01-01T25:00:00Z', '2026-01-01T00:00:00Z\n'))
+        rows.append(dict(valid, fact_type=None))
+
+        async def recall(**kwargs):
+            return SimpleNamespace(results=[*(SimpleNamespace(**x) for x in rows),
+                                            *(SimpleNamespace(**dict(valid, fact_type=v))
+                                              for v in ('world', 'experience', 'observation'))])
+
+        self.memory.recall_async = recall
+        res = self.client.post(self.url, json={'query': 'fixture'}, headers=self.ok)
+        self.assertEqual(res.status_code, 200)
+        self.assertNotIn('SYNTHETIC-MARKER', res.text)
+        self.assertEqual([x['type'] for x in res.json()['results']], ['world', 'experience', 'observation'])
+
+    def test_nested_response_bank_must_match(self):
+        for value in ('company', None, 1):
+            async def recall(**kwargs):
+                return SimpleNamespace(bank_id='personal', metadata={'bank_id': value}, results=[])
+            self.memory.recall_async = recall
+            result = self.client.post(self.url, json={'query': 'fixture'}, headers=self.ok)
+            self.assertEqual(result.status_code, 502)
+
     def test_only_personal_visible_facts_and_allowlisted_provenance(self):
+        from unittest.mock import patch
+        import moka_oauth_scanner as scanner
+        pins = {'76db41d0af569b9be6f9159f92aed70e1b3ff4db17f2a82660c77af9e67a5bf0'}
+        self.enterContext(patch.object(scanner, 'WIKI_PINS', pins, create=True))
         event = 'a' * 64
         meta = {'origin': 'wiki_git', 'scope': 'personal', 'derived': 'true',
-                'event_id': event, 'source_commit': 'b' * 40, 'source_blob': 'c' * 40,
+                'goal_id': 'd' * 64, 'event_id': event, 'source_commit': 'b' * 40, 'source_blob': 'c' * 40,
                 'locator': 'wiki/SCHEMA.md#L180-L182', 'revision': '2', 'hidden': 'private'}
         fact = SimpleNamespace(metadata=meta, document_id='wiki-' + event,
             tags=['personal', 'wiki-derived', 'event:' + event], text='fixture',
@@ -207,7 +260,13 @@ class RecallExtensionTest(unittest.TestCase):
         self.assertEqual(result['source_commit'], 'b' * 40)
         self.assertEqual(result['locator'], 'wiki/SCHEMA.md#L180-L182')
         self.assertNotIn('hidden', str(result))
-        for change in ({'workspace': 'company'}, {'scope': 'other'}, {'origin': 'recall'},
+        for field in ('source_blob', 'source_commit', 'content_sha256', 'event_id'):
+            setattr(fact, field, 'e' * 40)
+            self.assertEqual(hits(), [])
+            delattr(fact, field)
+        for change in ({'source_blob': 'e' * 40}, {'source_commit': 'f' * 40}, {'bank_id': None},
+                       {'revision': '1'}, {'goal_id': 'e' * 64}, {'content_sha256': 'e' * 64},
+                       {'locator': 'wiki/SCHEMA.md#L181'}, {'workspace': 'company'}, {'scope': 'other'}, {'origin': 'recall'},
                        {'source_commit': 'not-a-commit'}, {'locator': '../private'}, {'event_id': '0' * 64}):
             fact.metadata = {**meta, **change}
             self.assertEqual(hits(), [])
@@ -219,6 +278,10 @@ class RecallExtensionTest(unittest.TestCase):
         self.assertEqual(hits(), [])
         fact.document_id = 'wiki-' + event
         fact.metadata = meta
+        fact.tags = ['personal', 'wiki-derived', 'event:' + event]
+        fact.text = 'fixture!'
+        self.assertEqual(hits(), [])
+        fact.text = 'fixture'
         for tags in ([], ['personal', 'other'], ['personal', 'wiki-derived', 'event:' + event, 'mixed']):
             fact.tags = tags
             self.assertEqual(hits(), [])
