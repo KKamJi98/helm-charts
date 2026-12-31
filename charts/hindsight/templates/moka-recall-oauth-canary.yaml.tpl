@@ -1,5 +1,8 @@
 {{- $cfg := .Values.mokaRecallOAuth }}
 {{- $svc := $cfg.service }}
+{{- if and .Values.grokMemory.retired $svc.retainEnabled }}
+{{- fail "Personal Moka is read-only" }}
+{{- end }}
 {{- if $cfg.canaryEnabled }}
 {{- if not (and (eq .Release.Namespace "hindsight") (eq .Values.name "hindsight") (eq .Values.auth.secretStoreName "parameter-store")) }}
 {{- fail "Moka OAuth can only run beside the existing Hindsight service" }}

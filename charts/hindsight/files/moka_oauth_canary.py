@@ -43,6 +43,7 @@ from moka_oauth_scanner import (
     DEFAULT_SCANNER_PATH,
     MAX_SUMMARY_CHARS,
     MIN_SUMMARY_CHARS,
+    allows_recall_text,
     safe_summary_text,
 )
 from pydantic import Field
@@ -474,6 +475,8 @@ class HindsightRecall:
         self._client = client
 
     async def __call__(self, query):
+        if not allows_recall_text(query):
+            raise ToolError("Recall query rejected by policy")
         client = self._client or httpx2.AsyncClient(
             trust_env=False, follow_redirects=False
         )
@@ -492,6 +495,7 @@ class HindsightRecall:
         if (
             not isinstance(data, dict)
             or data.get("bank") != RECALL_BANK
+            or data.get("bank_id", RECALL_BANK) != RECALL_BANK
             or not isinstance(data.get("results"), list)
         ):
             raise ToolError("Unexpected Hindsight recall response")
@@ -503,6 +507,8 @@ class HindsightRecall:
                 {k: item[k] for k in fields if k in item}
                 for item in data["results"][:MAX_RESULTS]
                 if isinstance(item, dict)
+                and item.get("bank_id", RECALL_BANK) == RECALL_BANK
+                and allows_recall_text(item.get("text"))
             ],
         }
 

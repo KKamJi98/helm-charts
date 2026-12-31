@@ -29,6 +29,36 @@ COMPANY_AND_SECRET_BLOCK = re.compile(
 )
 
 
+# Keep this in sync with the private-memory bridge's PRIVATE rule. The HTTP
+# extension and OAuth proxy both load this file, including on read-only routes.
+RECALL_PRIVATE = re.compile(
+    r"(?<![0-9a-z])\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[- ]?[1-8]\d{6}(?![0-9a-z])|"
+    r"(?<![0-9a-z])01[016789][- ]?\d{3,4}[- ]?\d{4}(?![0-9a-z])|"
+    r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|"
+    r"sk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}|A[KS]IA[A-Z0-9]{16}|"
+    r"ya29\.[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{12,})|"
+    r"\b(?:authorization|cookie|set-cookie)\s*:|"
+    r"eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+|"
+    r"-----BEGIN [A-Z ]*PRIVATE KEY-----|"
+    r"(?:password|passwd|secret|api[ _-]?key|access[ _-]?token|refresh[ _-]?token|"
+    r"비밀번호|인증번호|복구코드|otp)\s*[:=]\s*\S{4,}|"
+    r"(?:postgres(?:ql)?|mysql|mongodb)://[^\s/]+:[^\s/]+@",
+    re.IGNORECASE,
+)
+
+
+def allows_recall_text(text: str) -> bool:
+    # Queries may be shorter than a retain summary. Never include input in an error.
+    if not isinstance(text, str) or not text.strip() or "\x00" in text:
+        return False
+    try:
+        if len(text.encode("utf-8")) > 65536:
+            return False
+    except UnicodeError:
+        return False
+    return not (RECALL_PRIVATE.search(text) or COMPANY_AND_SECRET_BLOCK.search(text))
+
+
 def passes_policy_regex(text: str) -> bool:
     if not isinstance(text, str) or "\x00" in text:
         return False

@@ -131,6 +131,59 @@ class RecallExtensionTest(unittest.TestCase):
         self.assertIsNone(call['request_context'].api_key)
         self.assertFalse(call['request_context'].internal)
 
+    def test_recall_drops_conflicting_bank_without_requiring_optional_bank_id(self):
+        async def recall(**kwargs):
+            self.memory.calls.append(kwargs)
+            base = dict(fact_type='world', mentioned_at=None, occurred_start=None, occurred_end=None,
+                        metadata={'scope': 'personal', 'origin': 'owner_summary'},
+                        tags=['personal', 'moka-visible'])
+            return SimpleNamespace(results=[
+                SimpleNamespace(**base, text='compatible'),
+                SimpleNamespace(**base, text='explicit', bank_id='personal'),
+                *(SimpleNamespace(**base, text='wrong', bank_id=value)
+                  for value in ('company', 'personal_shared', None, '', 1)),
+                SimpleNamespace(**{**base, 'metadata': {**base['metadata'], 'bank_id': 'company'}},
+                                text='conflict', bank_id='personal'),
+            ])
+
+        self.memory.recall_async = recall
+        res = self.client.post(self.url, json={'query': 'fixture'}, headers=self.ok)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual([r['text'] for r in res.json()['results']], ['compatible', 'explicit'])
+        self.assertEqual([c['bank_id'] for c in self.memory.calls], ['personal'])
+
+    def test_recall_rejects_wrong_response_bank(self):
+        async def recall(**kwargs):
+            return SimpleNamespace(bank_id='company', results=[])
+
+        self.memory.recall_async = recall
+        res = self.client.post(self.url, json={'query': 'fixture'}, headers=self.ok)
+        self.assertEqual(res.status_code, 502)
+        self.assertNotIn('company', res.text)
+
+    def test_recall_rejects_private_query_before_memory(self):
+        for text in ('otp: ' + '0' * 6, '010-0000-' + '0' * 4, '011 ' + '0' * 7):
+            res = self.client.post(self.url, json={'query': text}, headers=self.ok)
+            self.assertEqual(self.memory.calls, [])
+            self.assertEqual(res.status_code, 422)
+            self.assertEqual(res.json(), {'error': 'query_rejected_by_policy'})
+            self.assertEqual(res.headers['cache-control'], 'no-store')
+
+    def test_recall_filters_private_results_without_dropping_safe_neighbors(self):
+        async def recall(**kwargs):
+            self.memory.calls.append(kwargs)
+            return SimpleNamespace(results=[SimpleNamespace(
+                text=text, fact_type='world', mentioned_at=None, occurred_start=None, occurred_end=None,
+                metadata={'scope': 'personal', 'origin': 'owner_summary'},
+                tags=['personal', 'moka-visible']) for text in (
+                    'OTP = ' + '0' * 6, '010' + '0' * 8, 'safe', '019 ' + '000 0000')])
+
+        self.memory.recall_async = recall
+        res = self.client.post(self.url, json={'query': 'fixture'}, headers=self.ok)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(len(self.memory.calls), 1)
+        self.assertEqual([r['text'] for r in res.json()['results']], ['safe'])
+
     def test_refuses_weak_keys_at_startup(self):
         for key in ('', 'short', ' ' + KEY, 'k' * 48, 'moka-v2-' + 'k' * 31):
             with self.subTest(length=len(key)):
@@ -158,6 +211,13 @@ class RecallExtensionTest(unittest.TestCase):
                        {'source_commit': 'not-a-commit'}, {'locator': '../private'}, {'event_id': '0' * 64}):
             fact.metadata = {**meta, **change}
             self.assertEqual(hits(), [])
+        fact.metadata = {**meta, 'locator': 'wiki/SCHEMA.md#L182-L180'}
+        self.assertEqual(hits(), [])
+        fact.metadata = {**meta, 'event_id': '0' * 64}
+        fact.document_id = 'wiki-' + '0' * 64
+        fact.tags = ['personal', 'wiki-derived', 'event:' + '0' * 64]
+        self.assertEqual(hits(), [])
+        fact.document_id = 'wiki-' + event
         fact.metadata = meta
         for tags in ([], ['personal', 'other'], ['personal', 'wiki-derived', 'event:' + event, 'mixed']):
             fact.tags = tags

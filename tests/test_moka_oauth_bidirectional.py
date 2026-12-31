@@ -611,39 +611,12 @@ def render_chart(*extra_args):
 class BidirectionalAndGrokChartTests(unittest.TestCase):
     IMG = "ghcr.io/kkamji98/hindsight-dot@sha256:" + "a" * 64
 
-    def test_moka_retain_enabled_wires_separate_key_without_native_keys(self):
-        docs = render_chart(
-            "-f",
-            str(CHART / "moka_private_values.yaml"),
-            "--set",
-            "mokaRecallOAuth.service.retainEnabled=true",
-        )
-        by_key = {(d["kind"], d["metadata"]["name"]): d for d in docs}
-        api_env = {
-            e["name"]: e
-            for e in by_key["StatefulSet", "hindsight-api"]["spec"]["template"]["spec"][
-                "containers"
-            ][0]["env"]
-        }
-        self.assertEqual(
-            api_env["HINDSIGHT_API_HTTP_MOKA_RETAIN_KEY"]["valueFrom"]["secretKeyRef"],
-            {"name": "hindsight-moka-recall-oauth-api-key", "key": "retain_api_key"},
-        )
-        moka_env = {
-            e["name"]: e.get("value")
-            for e in by_key["Deployment", "hindsight-moka-recall-oauth"]["spec"][
-                "template"
-            ]["spec"]["containers"][0]["env"]
-        }
-        self.assertEqual(moka_env["MOKA_RETAIN_ENABLED"], "true")
-        es_keys = {
-            item["secretKey"]
-            for item in by_key["ExternalSecret", "hindsight-moka-recall-oauth"]["spec"][
-                "data"
-            ]
-        }
-        self.assertIn("retain_api_key", es_keys)
-        self.assertNotIn("api_key", es_keys)
+    def test_deployed_moka_rejects_retain_override(self):
+        with self.assertRaisesRegex(AssertionError, "Personal Moka is read-only"):
+            render_chart(
+                "-f", str(CHART / "moka_private_values.yaml"),
+                "--set", "mokaRecallOAuth.service.retainEnabled=true",
+            )
 
     def test_grok_memory_oauth_and_bearer_templates_and_guards(self):
         docs = render_chart(

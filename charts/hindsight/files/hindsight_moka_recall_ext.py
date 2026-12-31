@@ -18,6 +18,7 @@ from hindsight_api.config import get_config
 from hindsight_api.engine.memory_engine import VALID_RECALL_FACT_TYPES, Budget
 from hindsight_api.extensions import HttpExtension
 from hindsight_api.models import RequestContext
+from moka_oauth_scanner import allows_recall_text
 
 BANK_ID = "personal"
 ROUTE = "/moka-recall/recall"
@@ -53,17 +54,21 @@ def _visible(fact):
     """Never forward automatic dialogue, untagged observations or arbitrary metadata."""
     meta = getattr(fact, "metadata", None)
     tags = getattr(fact, "tags", None)
-    if not isinstance(meta, dict) or meta.get("scope") != BANK_ID or meta.get("workspace", BANK_ID) != BANK_ID:
+    # Older results omit bank_id. Only absence is compatible, never a conflicting or null value.
+    if getattr(fact, "bank_id", BANK_ID) != BANK_ID:
+        return None
+    if (not isinstance(meta, dict) or meta.get("scope") != BANK_ID
+            or meta.get("workspace", BANK_ID) != BANK_ID or meta.get("bank_id", BANK_ID) != BANK_ID):
         return None
     if not isinstance(tags, list) or not all(isinstance(tag, str) for tag in tags):
         return None
-    if not isinstance(fact.text, str) or not fact.text.strip() or POLICY_BLOCK.search(fact.text):
+    if not allows_recall_text(getattr(fact, "text", None)):
         return None
     origins = {}
     if meta.get("origin") == "wiki_git":
         event = meta.get("event_id")
         if (meta.get("derived") != "true" or not isinstance(event, str)
-                or not re.fullmatch("[0-9a-f]{64}", event)
+                or not re.fullmatch("[0-9a-f]{64}", event) or not event.strip("0")
                 or getattr(fact, "document_id", None) != "wiki-" + event
                 or sorted(tags) != sorted([BANK_ID, "wiki-derived", "event:" + event])):
             return None
@@ -74,6 +79,9 @@ def _visible(fact):
             if not isinstance(value, str) or not re.fullmatch(pattern, value) or not value.strip("0"):
                 return None
             origins[field] = value
+        start, _, end = origins["locator"].split("#L")[1].partition("-L")
+        if end and int(end) < int(start):
+            return None
         origins["event_id"] = event
     elif meta.get("origin") != "owner_summary" or sorted(tags) != ["moka-visible", BANK_ID]:
         return None
@@ -147,7 +155,7 @@ class MokaRecallHttpExtension(HttpExtension):
                 or len(query) > MAX_QUERY
             ):
                 return _deny(400, "invalid_query")
-            if POLICY_BLOCK.search(query):
+            if not allows_recall_text(query):
                 return _deny(422, "query_rejected_by_policy")
             context = RequestContext(authenticated_schema=get_config().database_schema)
             result = await memory.recall_async(
@@ -161,6 +169,8 @@ class MokaRecallHttpExtension(HttpExtension):
                 tags_match="all_strict",
                 request_context=context,
             )
+            if getattr(result, "bank_id", BANK_ID) != BANK_ID:
+                return _deny(502, "unexpected_recall_response")
             return JSONResponse(
                 {
                     "bank": BANK_ID,

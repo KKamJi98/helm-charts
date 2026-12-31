@@ -427,8 +427,30 @@ class ServiceRuntimeTest(unittest.IsolatedAsyncioTestCase):
                         self.assertTrue((await call(args)).get("isError"))
                 self.assertEqual(len(self.hindsight_calls), 1)
 
+                for kind, text in (("otp", "OTP: " + "0" * 6), ("phone", "010-0000-" + "0" * 4)):
+                    with self.subTest(private_query=kind):
+                        before = len(self.hindsight_calls)
+                        denied = await call({"query": text})
+                        self.assertEqual(len(self.hindsight_calls), before)
+                        self.assertTrue(denied.get("isError"))
+                        self.assertNotIn(text, json.dumps(denied))
+
+                self.hindsight_reply = httpx2.Response(200, json={
+                    "bank": "personal", "results": [
+                        {"text": "wrong", "bank_id": "company"},
+                        {"text": "OTP = " + "0" * 6},
+                        {"text": "010" + "0" * 8},
+                        {"text": "safe", "bank_id": "personal"},
+                        {"text": "compatible"},
+                    ],
+                })
+                filtered = await call({"query": "fixture"})
+                self.assertEqual(filtered["structuredContent"]["results"],
+                                 [{"text": "safe"}, {"text": "compatible"}])
+
                 for reply in (
                     httpx2.Response(401, json={"error": "unauthorized"}),
+                    httpx2.Response(200, json={"bank": "personal", "bank_id": "company", "results": []}),
                     httpx2.Response(200, json={"bank": "other", "results": []}),
                 ):
                     self.hindsight_reply = reply

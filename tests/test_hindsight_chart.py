@@ -1517,6 +1517,23 @@ class MokaServiceTests(unittest.TestCase):
         self.assertEqual(tunnel_es, [{"secretKey": "control_plane_api_key", "remoteRef": {
             "key": "/kkamji/automation/hindsight/recall-tunnel/openai-api-key"}}])
 
+    def test_recall_consumers_ship_the_same_privacy_policy(self):
+        docs = self.index(render(*self.service_flags))
+        name = "moka_oauth_scanner.py"
+        policy = (CHART / "files" / name).read_bytes()
+        ext = docs["ConfigMap", "hindsight-moka-recall-ext"]["data"]
+        self.assertEqual(ext[name].strip(), policy.decode().strip())
+        proxy = docs["ConfigMap", MOKA_ROUTE + "-source"]["data"]
+        self.assertEqual(proxy[name].strip(), ext[name].strip())
+        template = docs["StatefulSet", "hindsight-api"]["spec"]["template"]
+        entrypoint = (CHART / "files/hindsight_moka_recall_ext.py").read_bytes()
+        self.assertEqual(template["metadata"]["annotations"]["checksum/moka-recall-ext"],
+                         hashlib.sha256(entrypoint).hexdigest())
+        mount = next(v for v in template["spec"]["containers"][0]["volumeMounts"]
+                     if v["name"] == "moka-recall-ext")
+        self.assertEqual(mount["mountPath"], "/opt/hindsight-ext")
+        self.assertNotIn("subPath", mount)
+
     def test_moka_pod_never_receives_native_keys_and_tunnel_only_its_own(self):
         docs = self.index(render(*self.service_flags))
         pod = docs["Deployment", MOKA_ROUTE]["spec"]["template"]["spec"]
