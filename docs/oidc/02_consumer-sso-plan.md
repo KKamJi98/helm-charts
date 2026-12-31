@@ -1,6 +1,6 @@
 ---
 title: Staged Keycloak consumer SSO
-updated: 2026-12-31T18:54:14+09:00
+updated: 2026-12-31T18:59:48+09:00
 type: architecture
 status: current
 ---
@@ -39,6 +39,7 @@ unchanged. This does not reopen storage, SSO or runtime acceptance.
 
 2026-12-31: The Hindsight deployment retires the Grok route and removes
 Moka write access. The read-only tunnel keeps its existing OAuth boundary.
+The next phase pins recall to the personal bank with a separate key generation.
 No Keycloak consumer or native API permissions are added.
 
 2026-11-29 coupling note: Hindsight opt-in bidirectional `retain_summary` and isolated

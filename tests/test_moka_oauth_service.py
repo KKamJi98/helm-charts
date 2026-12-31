@@ -107,7 +107,7 @@ class ServiceRuntimeTest(unittest.IsolatedAsyncioTestCase):
             return httpx2.Response(
                 200,
                 json={
-                    "bank": "personal_shared",
+                    "bank": "personal",
                     "results": [
                         {
                             "text": "fixture memory",
@@ -399,7 +399,7 @@ class ServiceRuntimeTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(
                     result["structuredContent"],
                     {
-                        "bank": "personal_shared",
+                        "bank": "personal",
                         "results": [
                             {
                                 "text": "fixture memory",

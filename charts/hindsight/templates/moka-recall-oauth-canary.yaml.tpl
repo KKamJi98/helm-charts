@@ -69,7 +69,7 @@ spec:
     - secretKey: {{ $k }}
       remoteRef:
         key: {{ $runtimeKey }}
-        property: {{ $k }}
+        property: {{ ternary "personal_recall_api_key" $k (eq $k "recall_api_key") }}
     {{- end }}
     {{- if $svc.retainEnabled }}
     - secretKey: retain_api_key
@@ -99,7 +99,7 @@ spec:
     - secretKey: recall_api_key
       remoteRef:
         key: {{ $runtimeKey }}
-        property: recall_api_key
+        property: personal_recall_api_key
     {{- if or $svc.retainEnabled (and .Values.grokMemory.enabled .Values.grokMemory.retainEnabled) }}
     - secretKey: retain_api_key
       remoteRef:

@@ -17,7 +17,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 from starlette.testclient import TestClient
 
-KEY = 'k' * 40
+KEY = 'moka-v2-' + 'k' * 40
 
 
 def install_stubs():
@@ -82,7 +82,9 @@ class Memory:
         self.calls.append(kwargs)
         return SimpleNamespace(results=[SimpleNamespace(
             text='fixture fact', fact_type='world', mentioned_at='2026-11-01T00:00:00Z',
-            occurred_start=None, occurred_end=None, document_id='hidden', metadata={'hidden': True})])
+            occurred_start=None, occurred_end=None, document_id='hidden',
+            metadata={'scope': 'personal', 'hidden': True, 'origin': 'owner_summary'},
+            tags=['personal', 'moka-visible'])])
 
 
 class RecallExtensionTest(unittest.TestCase):
@@ -120,20 +122,46 @@ class RecallExtensionTest(unittest.TestCase):
         res = self.client.post(self.url, json={'query': ' homelab '}, headers=self.ok)
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.headers['cache-control'], 'no-store')
-        self.assertEqual(res.json(), {'bank': 'personal_shared', 'results': [{
+        self.assertEqual(res.json(), {'bank': 'personal', 'results': [{
             'text': 'fixture fact', 'type': 'world', 'mentioned_at': '2026-11-01T00:00:00Z',
             'occurred_start': None, 'occurred_end': None}]})
         call, = self.memory.calls
-        self.assertEqual((call['bank_id'], call['query']), ('personal_shared', 'homelab'))
+        self.assertEqual((call['bank_id'], call['query']), ('personal', 'homelab'))
         self.assertEqual(call['request_context'].authenticated_schema, 'public')
         self.assertIsNone(call['request_context'].api_key)
         self.assertFalse(call['request_context'].internal)
 
     def test_refuses_weak_keys_at_startup(self):
-        for key in ('', 'short', ' ' + KEY):
+        for key in ('', 'short', ' ' + KEY, 'k' * 48, 'moka-v2-' + 'k' * 31):
             with self.subTest(length=len(key)):
                 with self.assertRaises(ValueError):
                     self.ext_module.MokaRecallHttpExtension({'moka_recall_key': key})
+
+    def test_only_personal_visible_facts_and_allowlisted_provenance(self):
+        event = 'a' * 64
+        meta = {'origin': 'wiki_git', 'scope': 'personal', 'derived': 'true',
+                'event_id': event, 'source_commit': 'b' * 40, 'source_blob': 'c' * 40,
+                'locator': 'wiki/SCHEMA.md#L180-L182', 'revision': '2', 'hidden': 'private'}
+        fact = SimpleNamespace(metadata=meta, document_id='wiki-' + event,
+            tags=['personal', 'wiki-derived', 'event:' + event], text='fixture',
+            fact_type='world', mentioned_at=None, occurred_start=None, occurred_end=None)
+        async def recall(**kwargs):
+            return SimpleNamespace(results=[fact])
+        self.memory.recall_async = recall
+        def hits():
+            return self.client.post(self.url, json={'query': 'log policy'}, headers=self.ok).json()['results']
+        result, = hits()
+        self.assertEqual(result['source_commit'], 'b' * 40)
+        self.assertEqual(result['locator'], 'wiki/SCHEMA.md#L180-L182')
+        self.assertNotIn('hidden', str(result))
+        for change in ({'workspace': 'company'}, {'scope': 'other'}, {'origin': 'recall'},
+                       {'source_commit': 'not-a-commit'}, {'locator': '../private'}, {'event_id': '0' * 64}):
+            fact.metadata = {**meta, **change}
+            self.assertEqual(hits(), [])
+        fact.metadata = meta
+        for tags in ([], ['personal', 'other'], ['personal', 'wiki-derived', 'event:' + event, 'mixed']):
+            fact.tags = tags
+            self.assertEqual(hits(), [])
 
 
 if __name__ == '__main__':

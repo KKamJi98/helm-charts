@@ -1508,7 +1508,10 @@ class MokaServiceTests(unittest.TestCase):
                          (CHART / "files/hindsight_moka_recall_ext.py").read_text().strip())
         key_es = docs["ExternalSecret", "hindsight-moka-recall-oauth-api-key"]["spec"]
         self.assertEqual([(d["secretKey"], d["remoteRef"]["property"]) for d in key_es["data"]],
-                         [("recall_api_key", "recall_api_key")])
+                         [("recall_api_key", "personal_recall_api_key")])
+        client_data = docs["ExternalSecret", MOKA_ROUTE]["spec"]["data"]
+        self.assertEqual([d["remoteRef"]["property"] for d in client_data if d["secretKey"] == "recall_api_key"],
+                         ["personal_recall_api_key"])
         self.assertEqual(key_es["target"]["creationPolicy"], "Orphan")
         tunnel_es = docs["ExternalSecret", "hindsight-moka-recall-oauth-tunnel"]["spec"]["data"]
         self.assertEqual(tunnel_es, [{"secretKey": "control_plane_api_key", "remoteRef": {

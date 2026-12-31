@@ -31,7 +31,7 @@ from test_moka_oauth_recall_ext import install_stubs
 
 ROOT = Path(__file__).resolve().parents[1]
 CHART = ROOT / "charts/hindsight"
-RECALL_KEY = "r" * 48
+RECALL_KEY = "moka-v2-" + "r" * 48
 RETAIN_KEY = "w" * 48
 BEARER_TOKEN = "b" * 48
 GROK_CALLBACK = "https://grok.com/connectors-oauth-exchange-code/"
@@ -170,20 +170,20 @@ class RetainExtensionTests(unittest.TestCase):
         res = self.client.post(self.url, json=payload, headers=self.ok)
         self.assertEqual(res.status_code, 202)
         self.assertEqual(res.headers["cache-control"], "no-store")
-        digest = hashlib.sha256(b"grok_bot\x00grok-thread-42\x00msg_99").hexdigest()
+        digest = hashlib.sha256(b"personal\x00grok_bot\x00grok-thread-42\x00msg_99").hexdigest()
         doc_id = f"grok_bot-summary-{digest}"
         op_id = str(uuid.uuid5(uuid.NAMESPACE_URL, doc_id))
         self.assertEqual(
             res.json(),
             {
-                "bank": "personal_shared",
+                "bank": "personal",
                 "status": "accepted_not_extracted",
                 "operation_id": op_id,
                 "document_id": doc_id,
             },
         )
         (call,) = self.memory.retain_calls
-        self.assertEqual(call["bank_id"], "personal_shared")
+        self.assertEqual(call["bank_id"], "personal")
         self.assertEqual(call["operation_id"], op_id)
         self.assertEqual(len(call["contents"]), 1)
         item = call["contents"][0]
@@ -273,7 +273,7 @@ class BidirectionalAndGrokRuntimeTests(unittest.IsolatedAsyncioTestCase):
                 return httpx2.Response(
                     200,
                     json={
-                        "bank": "personal_shared",
+                        "bank": "personal",
                         "results": [
                             {
                                 "text": "synced fact",
@@ -290,7 +290,7 @@ class BidirectionalAndGrokRuntimeTests(unittest.IsolatedAsyncioTestCase):
                 return httpx2.Response(
                     202,
                     json={
-                        "bank": "personal_shared",
+                        "bank": "personal",
                         "status": "accepted_not_extracted",
                         "operation_id": "op-1234",
                         "document_id": doc_id,
@@ -502,7 +502,7 @@ class BidirectionalAndGrokRuntimeTests(unittest.IsolatedAsyncioTestCase):
                     "params": {
                         "name": "retain_summary",
                         "arguments": {
-                            "summary": "Owner wants Grok Bot to share personal_shared context.",
+                            "summary": "Owner wants Grok Bot to share personal context.",
                             "conversation_id": "grok_c1",
                             "message_id": "grok_m1",
                         },

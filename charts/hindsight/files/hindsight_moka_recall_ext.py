@@ -1,7 +1,7 @@
 """Hindsight HTTP extension: bank-pinned recall and opt-in retain endpoints.
 
 Dedicated keys are accepted only here. The tenant extension never sees them, so
-every native /v1 and /mcp route keeps rejecting them. The bank (personal_shared)
+every native /v1 and /mcp route keeps rejecting them. The bank (personal)
 and allowed operations are fixed in code; callers cannot target another bank or
 call destructive memory APIs.
 """
@@ -19,7 +19,7 @@ from hindsight_api.engine.memory_engine import VALID_RECALL_FACT_TYPES, Budget
 from hindsight_api.extensions import HttpExtension
 from hindsight_api.models import RequestContext
 
-BANK_ID = "personal_shared"
+BANK_ID = "personal"
 ROUTE = "/moka-recall/recall"
 RETAIN_ROUTE = "/moka-recall/retain"
 MAX_BODY = 4096
@@ -49,6 +49,38 @@ POLICY_BLOCK = re.compile(
 )
 
 
+def _visible(fact):
+    """Never forward automatic dialogue, untagged observations or arbitrary metadata."""
+    meta = getattr(fact, "metadata", None)
+    tags = getattr(fact, "tags", None)
+    if not isinstance(meta, dict) or meta.get("scope") != BANK_ID or meta.get("workspace", BANK_ID) != BANK_ID:
+        return None
+    if not isinstance(tags, list) or not all(isinstance(tag, str) for tag in tags):
+        return None
+    if not isinstance(fact.text, str) or not fact.text.strip() or POLICY_BLOCK.search(fact.text):
+        return None
+    origins = {}
+    if meta.get("origin") == "wiki_git":
+        event = meta.get("event_id")
+        if (meta.get("derived") != "true" or not isinstance(event, str)
+                or not re.fullmatch("[0-9a-f]{64}", event)
+                or getattr(fact, "document_id", None) != "wiki-" + event
+                or sorted(tags) != sorted([BANK_ID, "wiki-derived", "event:" + event])):
+            return None
+        for field, pattern in (("source_commit", "[0-9a-f]{40}"), ("source_blob", "[0-9a-f]{40}"),
+                               ("locator", r"wiki/SCHEMA\.md#L[1-9][0-9]{0,5}(?:-L[1-9][0-9]{0,5})?"),
+                               ("revision", "[1-9][0-9]{0,8}")):
+            value = meta.get(field)
+            if not isinstance(value, str) or not re.fullmatch(pattern, value) or not value.strip("0"):
+                return None
+            origins[field] = value
+        origins["event_id"] = event
+    elif meta.get("origin") != "owner_summary" or sorted(tags) != ["moka-visible", BANK_ID]:
+        return None
+    return {"text": fact.text, "type": fact.fact_type, "mentioned_at": fact.mentioned_at,
+            "occurred_start": fact.occurred_start, "occurred_end": fact.occurred_end, **origins}
+
+
 def _deny(status, error):
     return JSONResponse({"error": error}, status_code=status, headers=NO_STORE)
 
@@ -65,6 +97,9 @@ class MokaRecallHttpExtension(HttpExtension):
         self._key = _validate_key(
             config.get("moka_recall_key", ""), "HINDSIGHT_API_HTTP_MOKA_RECALL_KEY"
         )
+        # ESO can retain a stale Secret on failed refresh. Refuse the legacy generation.
+        if not self._key.startswith(b"moka-v2-") or len(self._key) < 40:
+            raise ValueError("A dedicated v2 Moka key is required")
         retain_raw = config.get("moka_retain_key")
         if retain_raw is None or retain_raw == "":
             self._retain_key = None
@@ -112,6 +147,8 @@ class MokaRecallHttpExtension(HttpExtension):
                 or len(query) > MAX_QUERY
             ):
                 return _deny(400, "invalid_query")
+            if POLICY_BLOCK.search(query):
+                return _deny(422, "query_rejected_by_policy")
             context = RequestContext(authenticated_schema=get_config().database_schema)
             result = await memory.recall_async(
                 bank_id=BANK_ID,
@@ -119,22 +156,15 @@ class MokaRecallHttpExtension(HttpExtension):
                 budget=Budget.MID,
                 max_tokens=MAX_TOKENS,
                 fact_type=list(VALID_RECALL_FACT_TYPES),
-                prefer_observations=None,
+                prefer_observations=False,
+                tags=[BANK_ID],
+                tags_match="all_strict",
                 request_context=context,
             )
             return JSONResponse(
                 {
                     "bank": BANK_ID,
-                    "results": [
-                        {
-                            "text": fact.text,
-                            "type": fact.fact_type,
-                            "mentioned_at": fact.mentioned_at,
-                            "occurred_start": fact.occurred_start,
-                            "occurred_end": fact.occurred_end,
-                        }
-                        for fact in result.results
-                    ],
+                    "results": [row for fact in result.results if (row := _visible(fact))],
                 },
                 headers=NO_STORE,
             )
@@ -179,7 +209,7 @@ class MokaRecallHttpExtension(HttpExtension):
                     return _deny(422, "content_rejected_by_policy")
 
                 digest = hashlib.sha256(
-                    f"{source}\0{conversation_id}\0{message_id}".encode()
+                    f"{BANK_ID}\0{source}\0{conversation_id}\0{message_id}".encode()
                 ).hexdigest()
                 document_id = f"{source}-summary-{digest}"
                 operation_id = str(uuid.uuid5(uuid.NAMESPACE_URL, document_id))
