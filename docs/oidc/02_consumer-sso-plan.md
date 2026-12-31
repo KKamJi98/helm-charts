@@ -1,6 +1,6 @@
 ---
 title: Staged Keycloak consumer SSO
-updated: 2026-12-24T04:29:13+09:00
+updated: 2026-12-31T18:54:14+09:00
 type: architecture
 status: current
 ---
@@ -36,6 +36,10 @@ counts and hashes are rebased after exact full-render comparison against
 `fc09262727ab1cd6e6bd9f7247166a70f8b601e2`; Grafana Deployment/Pod hashes,
 storage/crypto/sidecar guards, default profile and immutable `main9a.json` stay
 unchanged. This does not reopen storage, SSO or runtime acceptance.
+
+2026-12-31: The Hindsight deployment retires the Grok route and removes
+Moka write access. The read-only tunnel keeps its existing OAuth boundary.
+No Keycloak consumer or native API permissions are added.
 
 2026-11-29 coupling note: Hindsight opt-in bidirectional `retain_summary` and isolated
 `grokMemory` templates (`charts/hindsight/`) leave Keycloak consumer SSO routes,
