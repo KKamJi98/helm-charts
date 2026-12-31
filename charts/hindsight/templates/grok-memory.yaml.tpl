@@ -1,4 +1,7 @@
 {{- $cfg := .Values.grokMemory -}}
+{{- if and $cfg.retired (or $cfg.enabled $cfg.publicEnabled $cfg.retainEnabled) }}
+{{- fail "Retired Grok memory must remain disabled" }}
+{{- end }}
 {{- if $cfg.enabled }}
 {{- if not (and (eq .Release.Namespace "hindsight") (eq .Values.name "hindsight") (eq .Values.auth.secretStoreName "parameter-store")) }}
 {{- fail "Grok Memory can only run beside the existing Hindsight service" }}

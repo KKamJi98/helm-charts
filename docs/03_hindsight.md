@@ -1,6 +1,6 @@
 ---
 title: Private Hindsight deployment and operations
-updated: 2026-12-24T21:43:30+09:00
+updated: 2026-12-31T18:51:00+09:00
 type: runbook
 status: current
 ---
@@ -8,6 +8,10 @@ status: current
 # 개인용 Hindsight
 
 ## 상태와 범위
+
+### 외부 클라이언트 축소 (2026-12-31)
+
+배포용 값에서 Grok Bot 연결을 종료하고 모카에는 조회만 허용합니다. 아래 양방향 구성은 이전 이력입니다. 먼저 이 단계만 동기화하고 Grok Deployment, Pod, Service, 공개 경로와 API 수신 허용 규칙이 사라졌는지 확인합니다. 기존 보관 자료와 원격 인증 정보는 삭제하지 않습니다. 이전에 공유한 인증 정보가 계속 유효하면 새 데이터 접근을 열지 않습니다. 장애 시에도 폐기한 연결을 다시 켜지 않고 모카 경로를 닫은 상태에서 복구합니다.
 
 ### 1.3.2 직렬화 라이브러리 교체
 
@@ -59,7 +63,7 @@ Trivy 0.77.0과 2026-12-24 07:22 UTC DB로 기존 운영 이미지와 로컬 후
 
 롤백: `moka_private_values.yaml`에서 `service.enabled`와 `publicEnabled`를 `false`로 되돌리면 비공개 metadata 모드로 돌아가고 API 확장 env/ConfigMap이 빠집니다(API Pod 1회 재시작). grant PVC와 SSM 값은 보존되므로 다시 켜면 기존 연결을 재사용합니다. 이전 합성 canary(10분 attended window, 메모리 전용, `connection_check`)는 `service.enabled=false`에서 그대로 동작합니다. 전용 이미지의 빌드 입력은 `images/hindsight-moka-oauth/`이며 배포는 검증한 OCI digest로 고정합니다.
 
-### 양방향 `retain_summary` 및 Grok Bot (`grokMemory`) 확장 (2026-11-29)
+### 과거 구성: 양방향 `retain_summary` 및 Grok Bot (`grokMemory`) 확장 (2026-11-29)
 
 GPT Dots(모카)와 Grok Bot이 `personal_shared`를 읽기(`recall`)와 쓰기(`retain_summary`) 양방향으로 공유할 수 있도록 확장을 추가하고, `moka_private_values.yaml`에서 활성화했습니다. 차트 기본값(`mokaRecallOAuth.service.retainEnabled: false`, `grokMemory.enabled: false`)은 계속 비활성으로 유지됩니다.
 

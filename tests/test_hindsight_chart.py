@@ -1454,6 +1454,13 @@ class MokaServiceTests(unittest.TestCase):
                          (True, True, True))
         self.assertNotIn("deadlineUnix", values)
         docs = self.index(render("-f", str(CHART / "moka_private_values.yaml")))
+        self.assertFalse(any("grok-memory" in name for _, name in docs))
+        policies = [doc for (kind, _), doc in docs.items() if kind == "CiliumNetworkPolicy"]
+        self.assertTrue(policies)
+        self.assertNotIn("hindsight-grok-memory", str(policies))
+        self.assertFalse(values["service"]["retainEnabled"])
+        api = docs["StatefulSet", "hindsight-api"]["spec"]["template"]["spec"]
+        self.assertNotIn("HINDSIGHT_API_HTTP_MOKA_RETAIN_KEY", str(api))
         pod = docs["Deployment", MOKA_ROUTE]["spec"]["template"]["spec"]
         self.assertEqual({e["name"]: e.get("value") for e in pod["containers"][0]["env"]}["MOKA_CANARY_MODE"],
                          "service")
