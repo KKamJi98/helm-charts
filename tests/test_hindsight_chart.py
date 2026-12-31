@@ -8,6 +8,7 @@ No cluster, credential files, model downloads, or dependency rebuilds are used.
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -1533,6 +1534,25 @@ class MokaServiceTests(unittest.TestCase):
                      if v["name"] == "moka-recall-ext")
         self.assertEqual(mount["mountPath"], "/opt/hindsight-ext")
         self.assertNotIn("subPath", mount)
+
+    def test_scanner_only_change_rolls_api(self):
+        def annotations():
+            docs = self.index(render(*self.service_flags))
+            return docs["StatefulSet", "hindsight-api"]["spec"]["template"]["metadata"]["annotations"]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            chart = shutil.copytree(CHART, Path(tmp) / "hindsight")
+            scanner = chart / "files/moka_oauth_scanner.py"
+            with patch.object(sys.modules[__name__], "CHART", chart):
+                before = annotations()
+                original = scanner.read_bytes()
+                scanner.write_bytes(original + b"\n# scanner-only change\n")
+                after = annotations()
+            key = "checksum/moka-recall-scanner"
+            self.assertEqual(before.get(key), hashlib.sha256(original).hexdigest())
+            self.assertEqual(after.get(key), hashlib.sha256(scanner.read_bytes()).hexdigest())
+            self.assertNotEqual(before[key], after[key])
+            self.assertEqual(before["checksum/moka-recall-ext"], after["checksum/moka-recall-ext"])
 
     def test_moka_pod_never_receives_native_keys_and_tunnel_only_its_own(self):
         docs = self.index(render(*self.service_flags))
