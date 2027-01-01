@@ -1,6 +1,6 @@
 ---
 title: Staged Keycloak consumer SSO
-updated: 2026-12-31T18:54:14+09:00
+updated: 2027-01-01
 type: architecture
 status: current
 ---

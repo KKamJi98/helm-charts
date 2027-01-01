@@ -1,6 +1,6 @@
 ---
 title: Hindsight dot isolated connection candidate
-updated: 2026-11-22T02:08:14+09:00
+updated: 2027-01-01
 type: runbook
 status: superseded
 ---
