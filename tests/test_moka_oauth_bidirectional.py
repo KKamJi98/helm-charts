@@ -616,6 +616,12 @@ class BidirectionalAndGrokChartTests(unittest.TestCase):
             "-f",
             str(CHART / "moka_private_values.yaml"),
             "--set",
+            "mokaRecallOAuth.canaryEnabled=true",
+            "--set",
+            "mokaRecallOAuth.publicEnabled=true",
+            "--set",
+            "mokaRecallOAuth.service.enabled=true",
+            "--set",
             "mokaRecallOAuth.service.retainEnabled=true",
         )
         by_key = {(d["kind"], d["metadata"]["name"]): d for d in docs}
