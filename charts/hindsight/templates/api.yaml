@@ -30,6 +30,7 @@ spec:
       {{- if $extEnabled }}
       annotations:
         checksum/moka-recall-ext: {{ .Files.Get "files/hindsight_moka_recall_ext.py" | sha256sum }}
+        checksum/moka-recall-scanner: {{ .Files.Get "files/moka_oauth_scanner.py" | sha256sum }}
       {{- end }}
       labels:
         app.kubernetes.io/name: {{ $name | quote }}

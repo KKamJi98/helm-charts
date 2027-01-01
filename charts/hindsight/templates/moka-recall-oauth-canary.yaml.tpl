@@ -1,5 +1,8 @@
 {{- $cfg := .Values.mokaRecallOAuth }}
 {{- $svc := $cfg.service }}
+{{- if and .Values.grokMemory.retired $svc.retainEnabled }}
+{{- fail "Personal Moka is read-only" }}
+{{- end }}
 {{- if $cfg.canaryEnabled }}
 {{- if not (and (eq .Release.Namespace "hindsight") (eq .Values.name "hindsight") (eq .Values.auth.secretStoreName "parameter-store")) }}
 {{- fail "Moka OAuth can only run beside the existing Hindsight service" }}
@@ -69,7 +72,7 @@ spec:
     - secretKey: {{ $k }}
       remoteRef:
         key: {{ $runtimeKey }}
-        property: {{ $k }}
+        property: {{ ternary "personal_recall_api_key" $k (eq $k "recall_api_key") }}
     {{- end }}
     {{- if $svc.retainEnabled }}
     - secretKey: retain_api_key
@@ -99,7 +102,7 @@ spec:
     - secretKey: recall_api_key
       remoteRef:
         key: {{ $runtimeKey }}
-        property: recall_api_key
+        property: personal_recall_api_key
     {{- if or $svc.retainEnabled (and .Values.grokMemory.enabled .Values.grokMemory.retainEnabled) }}
     - secretKey: retain_api_key
       remoteRef:

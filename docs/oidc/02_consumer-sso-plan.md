@@ -1,6 +1,6 @@
 ---
 title: Staged Keycloak consumer SSO
-updated: 2027-01-01
+updated: 2027-01-01T17:05:00+09:00
 type: architecture
 status: current
 ---
@@ -39,6 +39,11 @@ unchanged. This does not reopen storage, SSO or runtime acceptance.
 
 2026-12-31: The Hindsight deployment retires the Grok route and closes
 the Moka route, tunnel and recall key. Reopening Moka is a separate change.
+The next phase pins recall to the personal bank with a separate key generation.
+Operators must deploy matching API and relay versions; at runtime only the bank
+and row format are compared. Both check the
+reviewed Wiki catalog and reject nested values in the public type and time
+fields. Keep the external route closed during the transition.
 No Keycloak consumer or native API permissions are added.
 
 2026-11-29 coupling note: Hindsight opt-in bidirectional `retain_summary` and isolated
