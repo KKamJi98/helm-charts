@@ -7,6 +7,7 @@ this keeps the auth, fixed-bank and input contracts in offline CI.
 import importlib
 import sys
 import types
+import unicodedata
 import unittest
 from dataclasses import dataclass
 from enum import Enum
@@ -128,6 +129,8 @@ class RecallExtensionTest(unittest.TestCase):
         call, = self.memory.calls
         self.assertEqual((call['bank_id'], call['query']), ('personal', 'homelab'))
         self.assertEqual(call['request_context'].authenticated_schema, 'public')
+        self.assertEqual((call['tags'], call['tags_match'], call['prefer_observations']),
+                         (['personal'], 'all_strict', False))
         self.assertIsNone(call['request_context'].api_key)
         self.assertFalse(call['request_context'].internal)
 
@@ -183,6 +186,51 @@ class RecallExtensionTest(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertEqual(len(self.memory.calls), 1)
         self.assertEqual([r['text'] for r in res.json()['results']], ['safe'])
+
+    def test_company_identifiers_are_blocked_in_queries_and_results(self):
+        blocked = ('bunjang deploy', 'bunjang의 배포 일정', 'bgzt에서 장애', 'bunjang_api', 'DAC-1234 처리',
+                   'DAC-1234를 처리', '번개장터', unicodedata.normalize('NFD', '번개장터'), '번개 장터',
+                   'bun\u200bjang', '번개\u200b장터', 'ｂｕｎｊａｎｇ', '토큰ghp_' + 'a' * 24 + '를')
+        allowed = ('homelab backup', '번개가 쳤다', 'bunjangx', 'disk-' + 'a' * 24)
+        for text in blocked:
+            with self.subTest(query=ascii(text)):
+                res = self.client.post(self.url, json={'query': text}, headers=self.ok)
+                self.assertEqual(res.status_code, 422)
+        self.assertEqual(self.memory.calls, [])
+
+        async def recall(**kwargs):
+            return SimpleNamespace(results=[SimpleNamespace(
+                text=text, fact_type='world', mentioned_at=None, occurred_start=None, occurred_end=None,
+                metadata={'scope': 'personal', 'origin': 'owner_summary'},
+                tags=['personal', 'moka-visible']) for text in (*blocked, *allowed)])
+
+        self.memory.recall_async = recall
+        res = self.client.post(self.url, json={'query': 'fixture'}, headers=self.ok)
+        self.assertEqual([r['text'] for r in res.json()['results']], list(allowed))
+
+    def test_owner_summary_needs_the_exact_visible_marking(self):
+        meta = {'scope': 'personal', 'origin': 'owner_summary'}
+        valid = dict(text='hidden', fact_type='world', mentioned_at=None, occurred_start=None,
+                     occurred_end=None, tags=['personal', 'moka-visible'], metadata=meta)
+        cases = [{'tags': tags} for tags in (
+            [], ['personal'], ['moka-visible'], ['personal', 'dialogue'], ['personal', 'moka-visible', 'x'],
+            ['personal', 'moka-visible', 'moka-visible'], ('personal', 'moka-visible'), None)]
+        cases += [{'metadata': {'scope': 'personal', **change}} for change in (
+            {}, {'origin': 'dialogue'}, {'origin': None})]
+        cases += [{'metadata': {**meta, field: 'x'}} for field in (
+            'event_id', 'goal_id', 'revision', 'source_commit', 'source_blob', 'locator',
+            'content_sha256', 'derived')]
+        cases += [{'document_id': 'wiki-x'}]
+        cases += [{field: 'x'} for field in ('event_id', 'locator', 'content_sha256')]
+
+        async def recall(**kwargs):
+            return SimpleNamespace(results=[
+                *(SimpleNamespace(**{**valid, **change}) for change in cases),
+                SimpleNamespace(**{**valid, 'text': 'visible'})])
+
+        self.memory.recall_async = recall
+        res = self.client.post(self.url, json={'query': 'fixture'}, headers=self.ok)
+        self.assertEqual([r['text'] for r in res.json()['results']], ['visible'])
 
     def test_refuses_weak_keys_at_startup(self):
         for key in ('', 'short', ' ' + KEY, 'k' * 48, 'moka-v2-' + 'k' * 31):
@@ -264,7 +312,7 @@ class RecallExtensionTest(unittest.TestCase):
             setattr(fact, field, 'e' * 40)
             self.assertEqual(hits(), [])
             delattr(fact, field)
-        for change in ({'source_blob': 'e' * 40}, {'source_commit': 'f' * 40}, {'bank_id': None},
+        for change in ({'derived': 'false'}, {'source_blob': 'e' * 40}, {'source_commit': 'f' * 40}, {'bank_id': None},
                        {'revision': '1'}, {'goal_id': 'e' * 64}, {'content_sha256': 'e' * 64},
                        {'locator': 'wiki/SCHEMA.md#L181'}, {'workspace': 'company'}, {'scope': 'other'}, {'origin': 'recall'},
                        {'source_commit': 'not-a-commit'}, {'locator': '../private'}, {'event_id': '0' * 64}):

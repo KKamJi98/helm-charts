@@ -19,7 +19,7 @@ from hindsight_api.engine.memory_engine import VALID_RECALL_FACT_TYPES, Budget
 from hindsight_api.extensions import HttpExtension
 from hindsight_api.models import RequestContext
 from moka_oauth_scanner import (
-    TIME_FIELDS, WIKI_FIELDS, allows_recall_text, personal_bank_matches, public_scalars,
+    TIME_FIELDS, WIKI_FIELDS, allows_recall_text, passes_policy_regex, personal_bank_matches, public_scalars,
     wiki_claim, wiki_proof,
 )
 
@@ -35,22 +35,6 @@ MAX_SUMMARY = 4000
 ALLOWED_RETAIN_SOURCES = frozenset({"chatgpt_dot", "grok_bot"})
 STABLE_ID = re.compile(r"^[A-Za-z0-9_:-]{1,160}$")
 NO_STORE = {"cache-control": "no-store"}
-
-# Server-side defense-in-depth policy gate (runs in addition to proxy Gitleaks).
-POLICY_BLOCK = re.compile(
-    r"\b(?:bunjang|bgzt|quicket)\b|"
-    r"(?<![가-힣])번장|번개장터|"
-    r"code-work|vault-company|bunjang\.co\.kr|ethan\.kim@|"
-    r"\b(?:DAC|TECH|INFRA|DEVOPS|SECOPS|SRE)-\d{3,6}\b|"
-    r"(?:password|secret|token|api[_ -]?key|비밀번호|인증번호|복구코드)\s*[:=]|"
-    r"authorization\s*:|cookie\s*:|-----BEGIN|"
-    r"\bgh[pousr]_[A-Za-z0-9]{20,}\b|"
-    r"\bsk-[A-Za-z0-9_-]{20,}\b|"
-    r"\bAKIA[0-9A-Z]{16}\b|"
-    r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b|"
-    r"CONTEXT COMPACTION|ASYNC DELEGATION|INTERNAL NOTIFICATION",
-    re.IGNORECASE,
-)
 
 
 def _visible(fact):
@@ -219,7 +203,8 @@ class MokaRecallHttpExtension(HttpExtension):
                 clean_summary = summary.strip()
                 if not MIN_SUMMARY <= len(clean_summary) <= MAX_SUMMARY:
                     return _deny(400, "invalid_summary")
-                if POLICY_BLOCK.search(clean_summary) is not None:
+                # Server-side gate, in addition to the proxy Gitleaks scan.
+                if not passes_policy_regex(clean_summary):
                     return _deny(422, "content_rejected_by_policy")
 
                 digest = hashlib.sha256(

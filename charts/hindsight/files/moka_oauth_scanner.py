@@ -7,6 +7,7 @@ import json
 import os
 import re
 import subprocess
+import unicodedata
 from datetime import datetime
 from pathlib import Path
 
@@ -16,31 +17,33 @@ MAX_SUMMARY_BYTES = 16384
 DEFAULT_SCANNER_PATH = "/usr/local/bin/gitleaks"
 DEFAULT_GITLEAKS_TOML = "[extend]\nuseDefault = true\n"
 
+# ASCII boundaries on purpose: \b treats Hangul and "_" as word characters, so a
+# Korean particle right after an identifier would hide it.
 COMPANY_AND_SECRET_BLOCK = re.compile(
-    r"\b(?:bunjang|bgzt|quicket)\b|"
-    r"(?<![가-힣])번장|번개장터|"
+    r"(?<![a-z0-9])(?:bunjang|bgzt|quicket)(?![a-z0-9])|"
+    r"(?<![가-힣])번장|번개\s*장터|"
     r"code-work|vault-company|bunjang\.co\.kr|ethan\.kim@|"
-    r"\b(?:DAC|TECH|INFRA|DEVOPS|SECOPS|SRE)-\d{3,6}\b|"
+    r"(?<![a-z0-9])(?:DAC|TECH|INFRA|DEVOPS|SECOPS|SRE)-[0-9]{3,6}(?![a-z0-9])|"
     r"(?:password|secret|token|api[_ -]?key|비밀번호|인증번호|복구코드)\s*[:=]|"
     r"authorization\s*:|cookie\s*:|-----BEGIN|"
-    r"\bgh[pousr]_[A-Za-z0-9]{20,}\b|"
-    r"\bsk-[A-Za-z0-9_-]{20,}\b|"
-    r"\bAKIA[0-9A-Z]{16}\b|"
-    r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b|"
+    r"(?<![a-z0-9])gh[pousr]_[A-Za-z0-9]{20,}|"
+    r"(?<![a-z0-9])sk-[A-Za-z0-9_-]{20,}|"
+    r"(?<![a-z0-9])AKIA[0-9A-Z]{16}(?![a-z0-9])|"
+    r"(?<![a-z0-9])xox[baprs]-[A-Za-z0-9-]{10,}|"
     r"CONTEXT COMPACTION|ASYNC DELEGATION|INTERNAL NOTIFICATION",
     re.IGNORECASE,
 )
 
 
-# Keep this in sync with the private-memory bridge's PRIVATE rule. The HTTP
+# Cover at least the private-memory bridge's PRIVATE rule. The HTTP
 # extension and OAuth proxy both load this file, including on read-only routes.
 RECALL_PRIVATE = re.compile(
     r"(?<![0-9a-z])\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[- ]?[1-8]\d{6}(?![0-9a-z])|"
     r"(?<![0-9a-z])01[016789][- ]?\d{3,4}[- ]?\d{4}(?![0-9a-z])|"
-    r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|"
+    r"(?<![a-z0-9])(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|"
     r"sk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}|A[KS]IA[A-Z0-9]{16}|"
     r"ya29\.[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{12,})|"
-    r"\b(?:authorization|cookie|set-cookie)\s*:|"
+    r"(?<![a-z0-9])(?:authorization|cookie|set-cookie)\s*:|"
     r"eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+|"
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----|"
     r"(?:password|passwd|secret|api[ _-]?key|access[ _-]?token|refresh[ _-]?token|"
@@ -138,6 +141,12 @@ def personal_bank_matches(row):
     )
 
 
+def _policy_form(text: str) -> str:
+    """Compose Hangul, fold full-width forms and drop invisible format characters."""
+    visible = "".join(c for c in text if unicodedata.category(c) != "Cf")
+    return unicodedata.normalize("NFKC", visible)
+
+
 def allows_recall_text(text: str) -> bool:
     # Queries may be shorter than a retain summary. Never include input in an error.
     if not isinstance(text, str) or not text.strip() or "\x00" in text:
@@ -147,7 +156,8 @@ def allows_recall_text(text: str) -> bool:
             return False
     except UnicodeError:
         return False
-    return not (RECALL_PRIVATE.search(text) or COMPANY_AND_SECRET_BLOCK.search(text))
+    form = _policy_form(text)
+    return not (RECALL_PRIVATE.search(form) or COMPANY_AND_SECRET_BLOCK.search(form))
 
 
 def passes_policy_regex(text: str) -> bool:
@@ -162,7 +172,7 @@ def passes_policy_regex(text: str) -> bool:
         return False
     if len(raw) > MAX_SUMMARY_BYTES:
         return False
-    return COMPANY_AND_SECRET_BLOCK.search(clean) is None
+    return COMPANY_AND_SECRET_BLOCK.search(_policy_form(clean)) is None
 
 
 def _ensure_gitleaks_config(config_path: str | None) -> str | None:
