@@ -213,6 +213,9 @@ class ScannerTests(unittest.TestCase):
             "token" + ": " + "a" * 16,
             "-" * 5 + "BEGIN OPENSSH PRIVATE KEY" + "-" * 5,
             "CONTEXT COMPACTION summary",
+            "bunjang의 배포 일정",
+            "ｂｇｚｔ 배포 일정",
+            "DAC-1234™ ticket",
         ):
             with self.subTest(bad=bad):
                 self.assertFalse(passes_policy_regex(bad))

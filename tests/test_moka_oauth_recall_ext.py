@@ -190,8 +190,10 @@ class RecallExtensionTest(unittest.TestCase):
     def test_company_identifiers_are_blocked_in_queries_and_results(self):
         blocked = ('bunjang deploy', 'bunjang의 배포 일정', 'bgzt에서 장애', 'bunjang_api', 'DAC-1234 처리',
                    'DAC-1234를 처리', '번개장터', unicodedata.normalize('NFD', '번개장터'), '번개 장터',
-                   'bun\u200bjang', '번개\u200b장터', 'ｂｕｎｊａｎｇ', '토큰ghp_' + 'a' * 24 + '를')
-        allowed = ('homelab backup', '번개가 쳤다', 'bunjangx', 'disk-' + 'a' * 24)
+                   'bun\u200bjang', '번개\u200b장터', 'ｂｕｎｊａｎｇ', '토큰ghp_' + 'a' * 24 + '를',
+                   'bunjang™ 앱', 'DAC-1234™', 'bunjang\u200bx', 'x\u200bbunjang', '우리\u200b번장',
+                   '010-0000-0000™', 'globalbunjang.com', 'bunjangapi')
+        allowed = ('homelab backup', '번개가 쳤다', 'bgztx', 'disk-' + 'a' * 24)
         for text in blocked:
             with self.subTest(query=ascii(text)):
                 res = self.client.post(self.url, json={'query': text}, headers=self.ok)

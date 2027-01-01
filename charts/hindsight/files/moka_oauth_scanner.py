@@ -20,7 +20,7 @@ DEFAULT_GITLEAKS_TOML = "[extend]\nuseDefault = true\n"
 # ASCII boundaries on purpose: \b treats Hangul and "_" as word characters, so a
 # Korean particle right after an identifier would hide it.
 COMPANY_AND_SECRET_BLOCK = re.compile(
-    r"(?<![a-z0-9])(?:bunjang|bgzt|quicket)(?![a-z0-9])|"
+    r"bunjang|(?<![a-z0-9])(?:bgzt|quicket)(?![a-z0-9])|"
     r"(?<![가-힣])번장|번개\s*장터|"
     r"code-work|vault-company|bunjang\.co\.kr|ethan\.kim@|"
     r"(?<![a-z0-9])(?:DAC|TECH|INFRA|DEVOPS|SECOPS|SRE)-[0-9]{3,6}(?![a-z0-9])|"
@@ -141,10 +141,12 @@ def personal_bank_matches(row):
     )
 
 
-def _policy_form(text: str) -> str:
-    """Compose Hangul, fold full-width forms and drop invisible format characters."""
+def _blocked(text: str, *rules: re.Pattern) -> bool:
+    """Check the raw text and a folded form: folding reveals full-width, decomposed or
+    split identifiers, but can also join neighbours and hide a raw match."""
     visible = "".join(c for c in text if unicodedata.category(c) != "Cf")
-    return unicodedata.normalize("NFKC", visible)
+    forms = (text, unicodedata.normalize("NFKC", visible))
+    return any(rule.search(form) for rule in rules for form in forms)
 
 
 def allows_recall_text(text: str) -> bool:
@@ -156,8 +158,7 @@ def allows_recall_text(text: str) -> bool:
             return False
     except UnicodeError:
         return False
-    form = _policy_form(text)
-    return not (RECALL_PRIVATE.search(form) or COMPANY_AND_SECRET_BLOCK.search(form))
+    return not _blocked(text, RECALL_PRIVATE, COMPANY_AND_SECRET_BLOCK)
 
 
 def passes_policy_regex(text: str) -> bool:
@@ -172,7 +173,7 @@ def passes_policy_regex(text: str) -> bool:
         return False
     if len(raw) > MAX_SUMMARY_BYTES:
         return False
-    return COMPANY_AND_SECRET_BLOCK.search(_policy_form(clean)) is None
+    return not _blocked(clean, COMPANY_AND_SECRET_BLOCK)
 
 
 def _ensure_gitleaks_config(config_path: str | None) -> str | None:
