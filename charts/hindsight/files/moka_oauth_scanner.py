@@ -23,7 +23,7 @@ COMPANY_AND_SECRET_BLOCK = re.compile(
     r"bunjang|(?<![a-z0-9])(?:bgzt|quicket)(?![a-z0-9])|"
     r"(?<![가-힣])번장|번개\s*장터|"
     r"code-work|vault-company|bunjang\.co\.kr|ethan\.kim@|"
-    r"(?<![a-z0-9])(?:DAC|TECH|INFRA|DEVOPS|SECOPS|SRE)-[0-9]{3,6}(?![a-z0-9])|"
+    r"(?<![a-z0-9])(?:DAC|TECH|INFRA|DEVOPS|SECOPS|SRE)-\d{3,6}(?![a-z0-9])|"
     r"(?:password|secret|token|api[_ -]?key|비밀번호|인증번호|복구코드)\s*[:=]|"
     r"authorization\s*:|cookie\s*:|-----BEGIN|"
     r"(?<![a-z0-9])gh[pousr]_[A-Za-z0-9]{20,}|"
