@@ -1,6 +1,6 @@
 ---
 title: Staged Keycloak consumer SSO
-updated: 2026-12-31T23:29:12+09:00
+updated: 2027-01-01
 type: architecture
 status: current
 ---
@@ -37,8 +37,8 @@ counts and hashes are rebased after exact full-render comparison against
 storage/crypto/sidecar guards, default profile and immutable `main9a.json` stay
 unchanged. This does not reopen storage, SSO or runtime acceptance.
 
-2026-12-31: The Hindsight deployment retires the Grok route and removes
-Moka write access. The read-only tunnel keeps its existing OAuth boundary.
+2026-12-31: The Hindsight deployment retires the Grok route and closes
+the Moka route, tunnel and recall key. Reopening Moka is a separate change.
 The next phase pins recall to the personal bank with a separate key generation.
 The recall candidate requires matching API and relay versions. Both check the
 reviewed Wiki catalog and reject nested values in the public type and time
@@ -97,7 +97,8 @@ with `--include-crds`. Full-object hashes, fixed storage guards and the previous
 immutable storage/crypto/sidecar oracles remain regression requirements.
 
 The [Moka recall connection](../03_hindsight.md#모카chatgpt-읽기-전용-recall-연동)
-is separate from this Keycloak migration. Its Hindsight Application overlay adds
+is separate from this Keycloak migration. It is closed in the deployed overlay
+since 2026-12-31. When open, its Hindsight Application overlay adds
 the Moka OAuth companion resources, exact-path public OAuth routes, a
 recall-only API extension and a Secure MCP Tunnel sidecar that serves OAuth
 discovery for the public hindsight.kkamji.net origin only. Client registration

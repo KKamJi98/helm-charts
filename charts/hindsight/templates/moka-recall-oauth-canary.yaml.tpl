@@ -130,20 +130,6 @@ spec:
     - secretKey: control_plane_api_key
       remoteRef:
         key: /kkamji/automation/hindsight/recall-tunnel/openai-api-key
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: {{ $name }}-grants
-  namespace: hindsight
-  annotations:
-    argocd.argoproj.io/sync-options: Prune=false,Delete=false
-spec:
-  accessModes: [ReadWriteOnce]
-  storageClassName: {{ required "storage.storageClass is required" .Values.storage.storageClass | quote }}
-  resources:
-    requests:
-      storage: 64Mi
 {{- end }}
 ---
 apiVersion: cilium.io/v2

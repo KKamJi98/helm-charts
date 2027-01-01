@@ -1,0 +1,17 @@
+{{- /* Argo CD reports a Prune=false object missing from the render as OutOfSync and self-heals forever, so a closed connector keeps rendering its claim. */}}
+{{- $cfg := .Values.mokaRecallOAuth }}
+{{- if or (and $cfg.canaryEnabled $cfg.service.enabled) $cfg.service.keepGrants }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: hindsight-moka-recall-oauth-grants
+  namespace: hindsight
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: {{ required "storage.storageClass is required" .Values.storage.storageClass | quote }}
+  resources:
+    requests:
+      storage: 64Mi
+{{- end }}
