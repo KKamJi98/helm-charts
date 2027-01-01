@@ -1,6 +1,6 @@
 ---
 title: Private Hindsight deployment and operations
-updated: 2027-01-01
+updated: 2027-01-01T16:40:00+09:00
 type: runbook
 status: current
 ---
@@ -21,7 +21,7 @@ API는 결과를 단순화하기 전에 최상위와 메타데이터의 출처, 
 
 승인 값은 검토된 Wiki 정본에서 `wiki_fact_projection.recall_pins`로 계산합니다. 정본을 바꾸면 Mac과 두 조회 경로를 함께 재검토합니다. 실행 중 Git을 조회하거나 응답에서 승인 값을 갱신하지 않습니다. 중계기는 출처 구분이 없는 이전 형식을 거부합니다. 두 구성 요소의 버전과 정책 체크섬이 일치하기 전에는 외부 경로를 열지 않습니다. 복구 중에도 혼합 대상으로 돌아가지 않습니다. 아래 기록은 전환 이전 상태입니다.
 
-이 변경을 통째로 revert하지 않습니다. revert하면 Grok 공개 경로와 저장 키까지 다시 열립니다. 모카를 다시 열기 전에는 recall, retain, tunnel 키를 새로 발급하고, 기존 grants를 폐기하고, 확장의 고정 bank를 분리 bank로 바꿉니다. 모카 플래그만 켜면 이전 키, grants와 `personal_shared`를 그대로 쓰므로 안 됩니다.
+이 변경을 통째로 revert하지 않습니다. revert하면 Grok 공개 경로와 저장 키까지 다시 열립니다. 모카를 다시 열기 전에는 `personal` bank를 만들고, `personal_recall_api_key`와 tunnel 키를 새로 발급하고, 기존 grants를 폐기합니다. 모카 플래그만 켜면 전용 키가 없어 ExternalSecret이 준비되지 않고, 이전 tunnel 키와 grants가 남아 있으므로 안 됩니다.
 
 ExternalSecret이 사라져도 Kubernetes Secret `hindsight-grok-memory`, `hindsight-moka-recall-oauth`, `hindsight-moka-recall-oauth-api-key`, `hindsight-moka-recall-oauth-tunnel`은 남습니다. 닫힌 상태에서는 이 값을 쓰는 워크로드가 없습니다. 삭제와 원격 키 폐기는 별도 승인 작업입니다.
 
