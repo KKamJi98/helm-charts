@@ -1456,22 +1456,44 @@ class MokaServiceTests(unittest.TestCase):
     )
 
     def test_deployed_values_file_keeps_external_clients_closed(self):
-        values = yaml.safe_load((CHART / "moka_private_values.yaml").read_text())
-        moka = values["mokaRecallOAuth"]
+        path = CHART / "moka_private_values.yaml"
+        values = yaml.safe_load(path.read_text())
+        moka, grok = values["mokaRecallOAuth"], values["grokMemory"]
         self.assertEqual(
             (moka["canaryEnabled"], moka["publicEnabled"], moka["service"]["enabled"],
              moka["service"]["retainEnabled"]), (False,) * 4)
-        docs = self.index(render("-f", str(CHART / "moka_private_values.yaml")))
-        api = docs["StatefulSet", "hindsight-api"]["spec"]["template"]["spec"]
-        self.assertNotIn("HINDSIGHT_API_HTTP_MOKA_", str(api))
-        workloads = {name for kind, name in docs if kind in ("Deployment", "Service", "ExternalSecret")}
-        self.assertFalse({n for n in workloads if "moka" in n or "grok" in n}, workloads)
-        routes = [d for (kind, _), d in docs.items() if kind == "HTTPRoute"]
-        for route in routes:
-            for rule in route["spec"]["rules"]:
-                paths = {(m.get("path") or {}).get("value", "") for m in rule.get("matches", [])}
-                if any("moka-recall" in p or "grok-memory" in p for p in paths):
-                    self.assertNotIn("backendRefs", rule)
+        self.assertEqual(
+            (grok["retired"], grok["enabled"], grok["publicEnabled"], grok["retainEnabled"]),
+            (True, False, False, False))
+        docs = self.index(render("-f", str(path)))
+        self.assertEqual(
+            {key for key in docs if "moka" in key[1] or "grok" in key[1]},
+            {("HTTPRoute", MOKA_ROUTE), ("HTTPRouteFilter", MOKA_CLOSED_FILTER),
+             ("PersistentVolumeClaim", MOKA_ROUTE + "-grants")})
+        self.assertEqual(
+            docs["PersistentVolumeClaim", MOKA_ROUTE + "-grants"]["metadata"]["annotations"],
+            {"argocd.argoproj.io/sync-options": "Prune=false,Delete=false"})
+        rules = docs["HTTPRoute", MOKA_ROUTE]["spec"]["rules"]
+        self.assertTrue(rules)
+        self.assertFalse([rule for rule in rules if "backendRefs" in rule])
+        self.assertNotIn("HINDSIGHT_API_HTTP_MOKA_", str(docs["StatefulSet", "hindsight-api"]))
+        for (kind, name), doc in docs.items():
+            if kind == "CiliumNetworkPolicy":
+                self.assertNotRegex(str(doc), "moka|grok", name)
+
+    def test_retired_grok_rejects_every_reenable_flag(self):
+        for flag in ("enabled", "publicEnabled", "retainEnabled"):
+            with self.subTest(flag=flag):
+                result = render("-f", str(CHART / "moka_private_values.yaml"),
+                                "--set", f"grokMemory.{flag}=true")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Retired Grok memory must remain disabled", result.stderr)
+
+    def test_grants_claim_is_absent_by_default_and_identical_when_open(self):
+        claim = ("PersistentVolumeClaim", MOKA_ROUTE + "-grants")
+        self.assertNotIn(claim, self.index(render()))
+        closed = self.index(render("-f", str(CHART / "moka_private_values.yaml")))
+        self.assertEqual(closed[claim], self.index(render(*self.reopen_flags))[claim])
 
     def test_reopened_values_file_selects_pinned_service_mode(self):
         values = yaml.safe_load((CHART / "moka_private_values.yaml").read_text())["mokaRecallOAuth"]

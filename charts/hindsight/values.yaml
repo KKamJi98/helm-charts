@@ -66,6 +66,8 @@ mokaRecallOAuth:
   # MCP reachable only through the OpenAI Secure MCP Tunnel sidecar.
   service:
     enabled: false
+    # Keep rendering the grants PVC while the connector is closed.
+    keepGrants: false
     # Opt-in scanner-gated retain_summary on fixed bank personal_shared.
     retainEnabled: false
     tunnelImage: ""
@@ -76,6 +78,8 @@ mokaRecallOAuth:
 # fixed bank personal_shared. Supports Google OAuth 2.1 DCR (default) or a
 # dedicated per-client Bearer token; never shares native Hindsight keys.
 grokMemory:
+  # true rejects any render that enables the workload, route or retain.
+  retired: false
   enabled: false
   publicEnabled: false
   retainEnabled: false
