@@ -11,7 +11,7 @@ status: current
 
 ### 외부 클라이언트 축소 (2026-12-31)
 
-배포용 값에서 Grok Bot 연결을 종료하고 모카에는 조회만 허용합니다. 아래 양방향 구성은 이전 이력입니다. 먼저 이 단계만 동기화하고 Grok Deployment, Pod, Service, 공개 경로와 API 수신 허용 규칙이 사라졌는지 확인합니다. 기존 보관 자료와 원격 인증 정보는 삭제하지 않습니다. 이전에 공유한 인증 정보가 계속 유효하면 새 데이터 접근을 열지 않습니다. 장애 시에도 폐기한 연결을 다시 켜지 않고 모카 경로를 닫은 상태에서 복구합니다.
+배포용 값에서 Grok Bot 연결을 종료하고 모카 공개 경로, tunnel과 API 확장 키도 닫습니다. 모카 조회는 전용 키와 분리 bank를 준비한 뒤 별도 변경으로 다시 엽니다. 아래 양방향 구성은 이전 이력입니다. 먼저 이 단계만 동기화하고 Grok Deployment, Pod, Service, 공개 경로와 API 수신 허용 규칙이 사라졌는지 확인합니다. 기존 보관 자료와 원격 인증 정보는 삭제하지 않습니다. 이전에 공유한 인증 정보가 계속 유효하면 새 데이터 접근을 열지 않습니다. 장애 시에도 폐기한 연결을 다시 켜지 않고 모카 경로를 닫은 상태에서 복구합니다.
 
 ### 1.3.2 직렬화 라이브러리 교체
 
@@ -35,7 +35,7 @@ Trivy 0.77.0과 2026-12-24 07:22 UTC DB로 기존 운영 이미지와 로컬 후
 
 | 구성 | 내용 |
 |---|---|
-| 값 파일 | `moka_private_values.yaml`은 기존 Application에만 붙는 파일이며 현재 `service` 모드를 선택합니다. 파일 이름은 Application 참조를 유지하려고 바꾸지 않았습니다. |
+| 값 파일 | `moka_private_values.yaml`은 기존 Application에만 붙는 파일이며 현재 모카와 Grok을 모두 닫습니다. 파일 이름은 Application 참조를 유지하려고 바꾸지 않았습니다. |
 | Hindsight 측 권한 | Hindsight 1.1.0 내장 인증(`ApiKeyTenantExtension`)은 schema 전체 키 하나만 지원합니다. bank 범위 읽기 전용 키가 없어서, HTTP 확장 [hindsight_moka_recall_ext.py](../charts/hindsight/files/hindsight_moka_recall_ext.py)가 `POST /ext/moka-recall/recall` 하나만 추가합니다. 이 endpoint는 전용 키만 받고, bank `personal_shared`와 recall 동작을 코드에 고정하며, 본문은 `query`(1000자 이하) 하나만 허용합니다. tenant 확장과 네이티브 키 검사는 그대로이므로 전용 키는 `/v1`, `/mcp`에서 401입니다. 네이티브 키는 모카 Pod에 전달하지 않습니다. |
 | 공개 route | RFC 8414/9728 discovery 2개와 `/moka-recall` 아래 authorize, token, register, consent, Google callback 5개만 Exact로 공개합니다. `/moka-recall/mcp`와 그 밖의 `/moka-recall` 경로는 404 filter입니다. `/ext`는 API route가 아니라 Google 인증 UI catch-all로 갑니다. |
 | OAuth 런타임 | FastMCP 4.2.0 GoogleProvider. 소유자 `sub`, audience, verified email을 토큰 교환과 매 토큰 사용 때 확인합니다. DCR client와 소유자 확인 뒤 생기는 grant(upstream token, JTI, refresh)만 PVC `hindsight-moka-recall-oauth-grants`(64Mi, `k8s-w2`)에 Fernet 암호화로 저장하고, JWT 서명 키를 고정해 재시작 뒤에도 유지합니다. 무인증 transaction, CSRF, code는 collection당 128개 상한의 메모리에만 둡니다. 등록 때마다 만료 항목을 정리하고, 저장 client가 128개에 도달하면, 소유자 확인을 통과한 적 없고 1시간보다 오래된 client만 오래된 순서로 필요한 만큼 지웁니다. 지울 대상이 없으면 등록을 거절합니다. 소유자 client는 최근 8개까지 암호화 목록으로 보호합니다. 등록 제한(15분당 12회)과 정리는 하나의 lock 안에서 수행합니다. Google `access_type=offline`으로 받은 refresh token으로 FastMCP가 upstream 토큰을 갱신합니다. |

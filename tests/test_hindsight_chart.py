@@ -1327,7 +1327,7 @@ class MokaRouteTests(unittest.TestCase):
         "/moka-recall/unknown",
     }
     # Synthetic canary modes, reproduced explicitly: the deployed values file
-    # (moka_private_values.yaml) now selects service mode (MokaServiceTests).
+    # (moka_private_values.yaml) keeps Moka closed (MokaServiceTests).
     private_values = (
         "--set", "mokaRecallOAuth.canaryEnabled=true",
         "--set", "mokaRecallOAuth.image=ghcr.io/kkamji98/hindsight-dot@sha256:" + "b" * 64,
@@ -1448,12 +1448,35 @@ class MokaServiceTests(unittest.TestCase):
         "--set", "mokaRecallOAuth.service.gatewayAddress=10.0.1.100",
     )
 
-    def test_deployed_values_file_selects_pinned_service_mode(self):
-        values = yaml.safe_load((CHART / "moka_private_values.yaml").read_text())["mokaRecallOAuth"]
-        self.assertEqual((values["canaryEnabled"], values["publicEnabled"], values["service"]["enabled"]),
-                         (True, True, True))
-        self.assertNotIn("deadlineUnix", values)
+    reopen_flags = (
+        "-f", str(CHART / "moka_private_values.yaml"),
+        "--set", "mokaRecallOAuth.canaryEnabled=true",
+        "--set", "mokaRecallOAuth.publicEnabled=true",
+        "--set", "mokaRecallOAuth.service.enabled=true",
+    )
+
+    def test_deployed_values_file_keeps_external_clients_closed(self):
+        values = yaml.safe_load((CHART / "moka_private_values.yaml").read_text())
+        moka = values["mokaRecallOAuth"]
+        self.assertEqual(
+            (moka["canaryEnabled"], moka["publicEnabled"], moka["service"]["enabled"],
+             moka["service"]["retainEnabled"]), (False,) * 4)
         docs = self.index(render("-f", str(CHART / "moka_private_values.yaml")))
+        api = docs["StatefulSet", "hindsight-api"]["spec"]["template"]["spec"]
+        self.assertNotIn("HINDSIGHT_API_HTTP_MOKA_", str(api))
+        workloads = {name for kind, name in docs if kind in ("Deployment", "Service", "ExternalSecret")}
+        self.assertFalse({n for n in workloads if "moka" in n or "grok" in n}, workloads)
+        routes = [d for (kind, _), d in docs.items() if kind == "HTTPRoute"]
+        for route in routes:
+            for rule in route["spec"]["rules"]:
+                paths = {(m.get("path") or {}).get("value", "") for m in rule.get("matches", [])}
+                if any("moka-recall" in p or "grok-memory" in p for p in paths):
+                    self.assertNotIn("backendRefs", rule)
+
+    def test_reopened_values_file_selects_pinned_service_mode(self):
+        values = yaml.safe_load((CHART / "moka_private_values.yaml").read_text())["mokaRecallOAuth"]
+        self.assertNotIn("deadlineUnix", values)
+        docs = self.index(render(*self.reopen_flags))
         self.assertFalse(any("grok-memory" in name for _, name in docs))
         policies = [doc for (kind, _), doc in docs.items() if kind == "CiliumNetworkPolicy"]
         self.assertTrue(policies)
