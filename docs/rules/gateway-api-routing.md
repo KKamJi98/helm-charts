@@ -1,6 +1,6 @@
 ---
 title: Gateway API routing rules
-updated: 2026-12-28T17:16:46+09:00
+updated: 2027-01-03T03:57:11+09:00
 type: rule
 status: current
 ---
@@ -51,6 +51,37 @@ and the platform's new values schema constrains only this discovery block.
 Public controller/vendor/class/certificate/DNS and all existing admin/login
 contracts stay unchanged. Admission, DNS/CNI, HTTPS and human ceremonies remain
 parent-owned checks; source render is not runtime acceptance.
+
+## Private issuer transport test
+
+The [test fixture](../../tests/fixtures/lab-issuer/objects.yaml) is outside the
+Argo CD chart. It uses a separate ClusterIP proxy with ingress denied and
+accepts HTTPRoutes only from the Gateway namespace. Neither resource advertises
+a hostname. The existing wildcard certificate stays in its original namespace.
+Use a loopback port-forward to the test proxy for TLS checks. Verify the two
+exact GET responses and reject alternate paths and methods. The empty JWKS
+cannot authenticate a workload. Never register this fixture with IAM.
+
+Before a temporary run, check for existing names and matching Pod labels,
+validate all six objects with a server dry-run, and record the public Gateway
+and DNS baseline. Stop if the generated Service is externally reachable.
+Remove only the resources created by the test, keeping the ingress policy
+until the test proxy has terminated. Recheck the public Gateway and DNS.
+
+## Temporary public transport check
+
+The [public fixture](../../tests/fixtures/lab-issuer/public-check.yaml) lives outside
+the Argo CD charts. Run only with approval for this host and both paths. Check
+that the host is unused, both paths return 404 and no release is reconciling
+the shared listener. Record DNS, TLS, Gateway, route and application baselines.
+Dry-run all three objects. Create the two inline filters first and attach
+both exact GETs in a single HTTPRoute. Keep the ExternalDNS exclusion.
+Never register the synthetic issuer or assign a signing key.
+
+Check HTTPS, JSON bytes, empty keys, cache policy and adjacent 404 responses.
+On success or failure, remove the owned route first using its UID, wait for
+both 404 responses and remove only the two owned filters. Recheck baselines.
+Do not apply the directory or reuse the fixture without a new preflight.
 
 ## Envoy Gateway image override
 

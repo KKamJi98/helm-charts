@@ -1,0 +1,139 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: lab-issuer-check-deny-ingress
+  namespace: envoy-gateway-system
+spec:
+  podSelector:
+    matchLabels:
+      kkamji.net/access: lab-issuer-check
+  policyTypes: [Ingress]
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: lab-issuer-check
+  namespace: envoy-gateway-system
+spec:
+  concurrency: 1
+  mergeGateways: false
+  telemetry:
+    accessLog:
+      disable: true
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyService:
+        type: ClusterIP
+        annotations:
+          external-dns.alpha.kubernetes.io/controller: lab-issuer-disabled
+      envoyDeployment:
+        replicas: 1
+        pod:
+          labels:
+            kkamji.net/access: lab-issuer-check
+        container:
+          image: docker.io/envoyproxy/envoy@sha256:5484ea0d443278cacd66a20efb7f21db02bbcae12153b487ea470cdadf8a4d02
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: HTTPRouteFilter
+metadata:
+  name: lab-issuer-check-discovery
+  namespace: envoy-gateway-system
+spec:
+  directResponse:
+    statusCode: 200
+    contentType: application/json
+    body:
+      type: Inline
+      inline: >-
+        {"issuer":"https://lab-issuer-check.kkamji.net/oidc/kkamji-lab","jwks_uri":"https://lab-issuer-check.kkamji.net/oidc/kkamji-lab/keys.json","response_types_supported":["id_token"],"subject_types_supported":["public"],"id_token_signing_alg_values_supported":["RS256"]}
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: HTTPRouteFilter
+metadata:
+  name: lab-issuer-check-keys
+  namespace: envoy-gateway-system
+spec:
+  directResponse:
+    statusCode: 200
+    contentType: application/json
+    body:
+      type: Inline
+      # This transport fixture must never distribute a usable signing key.
+      inline: '{"keys":[]}'
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: lab-issuer-check
+  namespace: envoy-gateway-system
+  annotations:
+    external-dns.alpha.kubernetes.io/controller: lab-issuer-disabled
+spec:
+  gatewayClassName: envoy
+  infrastructure:
+    parametersRef:
+      group: gateway.envoyproxy.io
+      kind: EnvoyProxy
+      name: lab-issuer-check
+  listeners:
+    - name: https
+      port: 443
+      protocol: HTTPS
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - group: ""
+            kind: Secret
+            name: wildcard-kkamji-net-tls
+      allowedRoutes:
+        namespaces:
+          from: Same
+        kinds:
+          - group: gateway.networking.k8s.io
+            kind: HTTPRoute
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: lab-issuer-check
+  namespace: envoy-gateway-system
+  annotations:
+    external-dns.alpha.kubernetes.io/controller: lab-issuer-disabled
+spec:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: lab-issuer-check
+      sectionName: https
+  rules:
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /oidc/kkamji-lab/.well-known/openid-configuration
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.envoyproxy.io
+            kind: HTTPRouteFilter
+            name: lab-issuer-check-discovery
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /oidc/kkamji-lab/keys.json
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.envoyproxy.io
+            kind: HTTPRouteFilter
+            name: lab-issuer-check-keys

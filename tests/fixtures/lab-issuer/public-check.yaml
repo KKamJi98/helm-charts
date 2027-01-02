@@ -1,0 +1,76 @@
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: HTTPRouteFilter
+metadata:
+  name: oidc-check-9ec2e0446919-discovery
+  namespace: envoy-gateway-system
+spec:
+  directResponse:
+    statusCode: 200
+    contentType: application/json
+    header:
+      set:
+        - name: Cache-Control
+          value: no-store
+        - name: X-Content-Type-Options
+          value: nosniff
+    body:
+      type: Inline
+      inline: '{"issuer":"https://demo.kkamji.net/oidc-check-9ec2e0446919","jwks_uri":"https://demo.kkamji.net/oidc-check-9ec2e0446919/keys.json","response_types_supported":["id_token"],"subject_types_supported":["public"],"id_token_signing_alg_values_supported":["RS256"]}'
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: HTTPRouteFilter
+metadata:
+  name: oidc-check-9ec2e0446919-keys
+  namespace: envoy-gateway-system
+spec:
+  directResponse:
+    statusCode: 200
+    contentType: application/json
+    header:
+      set:
+        - name: Cache-Control
+          value: no-store
+        - name: X-Content-Type-Options
+          value: nosniff
+    body:
+      type: Inline
+      inline: '{"keys":[]}'
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: oidc-check-9ec2e0446919
+  namespace: envoy-gateway-system
+  annotations:
+    external-dns.alpha.kubernetes.io/controller: lab-issuer-disabled
+spec:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: kkamji
+      sectionName: https
+  hostnames:
+    - demo.kkamji.net
+  rules:
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /oidc-check-9ec2e0446919/.well-known/openid-configuration
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.envoyproxy.io
+            kind: HTTPRouteFilter
+            name: oidc-check-9ec2e0446919-discovery
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /oidc-check-9ec2e0446919/keys.json
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.envoyproxy.io
+            kind: HTTPRouteFilter
+            name: oidc-check-9ec2e0446919-keys
