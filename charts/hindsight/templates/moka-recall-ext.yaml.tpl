@@ -16,6 +16,8 @@ metadata:
 data:
   hindsight_moka_recall_ext.py: |
     {{- .Files.Get "files/hindsight_moka_recall_ext.py" | nindent 4 }}
+  moka_oauth_scanner.py: |
+    {{- .Files.Get "files/moka_oauth_scanner.py" | nindent 4 }}
 {{- if and $grok (not $mokaSvc) }}
 ---
 apiVersion: external-secrets.io/v1

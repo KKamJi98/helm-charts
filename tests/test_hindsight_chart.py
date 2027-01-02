@@ -8,6 +8,7 @@ No cluster, credential files, model downloads, or dependency rebuilds are used.
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -1327,7 +1328,7 @@ class MokaRouteTests(unittest.TestCase):
         "/moka-recall/unknown",
     }
     # Synthetic canary modes, reproduced explicitly: the deployed values file
-    # (moka_private_values.yaml) now selects service mode (MokaServiceTests).
+    # (moka_private_values.yaml) keeps Moka closed (MokaServiceTests).
     private_values = (
         "--set", "mokaRecallOAuth.canaryEnabled=true",
         "--set", "mokaRecallOAuth.image=ghcr.io/kkamji98/hindsight-dot@sha256:" + "b" * 64,
@@ -1448,12 +1449,64 @@ class MokaServiceTests(unittest.TestCase):
         "--set", "mokaRecallOAuth.service.gatewayAddress=10.0.1.100",
     )
 
-    def test_deployed_values_file_selects_pinned_service_mode(self):
+    reopen_flags = (
+        "-f", str(CHART / "moka_private_values.yaml"),
+        "--set", "mokaRecallOAuth.canaryEnabled=true",
+        "--set", "mokaRecallOAuth.publicEnabled=true",
+        "--set", "mokaRecallOAuth.service.enabled=true",
+    )
+
+    def test_deployed_values_file_keeps_external_clients_closed(self):
+        path = CHART / "moka_private_values.yaml"
+        values = yaml.safe_load(path.read_text())
+        moka, grok = values["mokaRecallOAuth"], values["grokMemory"]
+        self.assertEqual(
+            (moka["canaryEnabled"], moka["publicEnabled"], moka["service"]["enabled"],
+             moka["service"]["retainEnabled"]), (False,) * 4)
+        self.assertEqual(
+            (grok["retired"], grok["enabled"], grok["publicEnabled"], grok["retainEnabled"]),
+            (True, False, False, False))
+        docs = self.index(render("-f", str(path)))
+        self.assertEqual(
+            {key for key in docs if "moka" in key[1] or "grok" in key[1]},
+            {("HTTPRoute", MOKA_ROUTE), ("HTTPRouteFilter", MOKA_CLOSED_FILTER),
+             ("PersistentVolumeClaim", MOKA_ROUTE + "-grants")})
+        self.assertEqual(
+            docs["PersistentVolumeClaim", MOKA_ROUTE + "-grants"]["metadata"]["annotations"],
+            {"argocd.argoproj.io/sync-options": "Prune=false,Delete=false"})
+        rules = docs["HTTPRoute", MOKA_ROUTE]["spec"]["rules"]
+        self.assertTrue(rules)
+        self.assertFalse([rule for rule in rules if "backendRefs" in rule])
+        self.assertNotIn("HINDSIGHT_API_HTTP_MOKA_", str(docs["StatefulSet", "hindsight-api"]))
+        for (kind, name), doc in docs.items():
+            if kind == "CiliumNetworkPolicy":
+                self.assertNotRegex(str(doc), "moka|grok", name)
+
+    def test_retired_grok_rejects_every_reenable_flag(self):
+        for flag in ("enabled", "publicEnabled", "retainEnabled"):
+            with self.subTest(flag=flag):
+                result = render("-f", str(CHART / "moka_private_values.yaml"),
+                                "--set", f"grokMemory.{flag}=true")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Retired Grok memory must remain disabled", result.stderr)
+
+    def test_grants_claim_is_absent_by_default_and_identical_when_open(self):
+        claim = ("PersistentVolumeClaim", MOKA_ROUTE + "-grants")
+        self.assertNotIn(claim, self.index(render()))
+        closed = self.index(render("-f", str(CHART / "moka_private_values.yaml")))
+        self.assertEqual(closed[claim], self.index(render(*self.reopen_flags))[claim])
+
+    def test_reopened_values_file_selects_pinned_service_mode(self):
         values = yaml.safe_load((CHART / "moka_private_values.yaml").read_text())["mokaRecallOAuth"]
-        self.assertEqual((values["canaryEnabled"], values["publicEnabled"], values["service"]["enabled"]),
-                         (True, True, True))
         self.assertNotIn("deadlineUnix", values)
-        docs = self.index(render("-f", str(CHART / "moka_private_values.yaml")))
+        docs = self.index(render(*self.reopen_flags))
+        self.assertFalse(any("grok-memory" in name for _, name in docs))
+        policies = [doc for (kind, _), doc in docs.items() if kind == "CiliumNetworkPolicy"]
+        self.assertTrue(policies)
+        self.assertNotIn("hindsight-grok-memory", str(policies))
+        self.assertFalse(values["service"]["retainEnabled"])
+        api = docs["StatefulSet", "hindsight-api"]["spec"]["template"]["spec"]
+        self.assertNotIn("HINDSIGHT_API_HTTP_MOKA_RETAIN_KEY", str(api))
         pod = docs["Deployment", MOKA_ROUTE]["spec"]["template"]["spec"]
         self.assertEqual({e["name"]: e.get("value") for e in pod["containers"][0]["env"]}["MOKA_CANARY_MODE"],
                          "service")
@@ -1501,11 +1554,50 @@ class MokaServiceTests(unittest.TestCase):
                          (CHART / "files/hindsight_moka_recall_ext.py").read_text().strip())
         key_es = docs["ExternalSecret", "hindsight-moka-recall-oauth-api-key"]["spec"]
         self.assertEqual([(d["secretKey"], d["remoteRef"]["property"]) for d in key_es["data"]],
-                         [("recall_api_key", "recall_api_key")])
+                         [("recall_api_key", "personal_recall_api_key")])
+        client_data = docs["ExternalSecret", MOKA_ROUTE]["spec"]["data"]
+        self.assertEqual([d["remoteRef"]["property"] for d in client_data if d["secretKey"] == "recall_api_key"],
+                         ["personal_recall_api_key"])
         self.assertEqual(key_es["target"]["creationPolicy"], "Orphan")
         tunnel_es = docs["ExternalSecret", "hindsight-moka-recall-oauth-tunnel"]["spec"]["data"]
         self.assertEqual(tunnel_es, [{"secretKey": "control_plane_api_key", "remoteRef": {
             "key": "/kkamji/automation/hindsight/recall-tunnel/openai-api-key"}}])
+
+    def test_recall_consumers_ship_the_same_privacy_policy(self):
+        docs = self.index(render(*self.service_flags))
+        name = "moka_oauth_scanner.py"
+        policy = (CHART / "files" / name).read_bytes()
+        ext = docs["ConfigMap", "hindsight-moka-recall-ext"]["data"]
+        self.assertEqual(ext[name].strip(), policy.decode().strip())
+        proxy = docs["ConfigMap", MOKA_ROUTE + "-source"]["data"]
+        self.assertEqual(proxy[name].strip(), ext[name].strip())
+        template = docs["StatefulSet", "hindsight-api"]["spec"]["template"]
+        entrypoint = (CHART / "files/hindsight_moka_recall_ext.py").read_bytes()
+        self.assertEqual(template["metadata"]["annotations"]["checksum/moka-recall-ext"],
+                         hashlib.sha256(entrypoint).hexdigest())
+        mount = next(v for v in template["spec"]["containers"][0]["volumeMounts"]
+                     if v["name"] == "moka-recall-ext")
+        self.assertEqual(mount["mountPath"], "/opt/hindsight-ext")
+        self.assertNotIn("subPath", mount)
+
+    def test_scanner_only_change_rolls_api(self):
+        def annotations():
+            docs = self.index(render(*self.service_flags))
+            return docs["StatefulSet", "hindsight-api"]["spec"]["template"]["metadata"]["annotations"]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            chart = shutil.copytree(CHART, Path(tmp) / "hindsight")
+            scanner = chart / "files/moka_oauth_scanner.py"
+            with patch.object(sys.modules[__name__], "CHART", chart):
+                before = annotations()
+                original = scanner.read_bytes()
+                scanner.write_bytes(original + b"\n# scanner-only change\n")
+                after = annotations()
+            key = "checksum/moka-recall-scanner"
+            self.assertEqual(before.get(key), hashlib.sha256(original).hexdigest())
+            self.assertEqual(after.get(key), hashlib.sha256(scanner.read_bytes()).hexdigest())
+            self.assertNotEqual(before[key], after[key])
+            self.assertEqual(before["checksum/moka-recall-ext"], after["checksum/moka-recall-ext"])
 
     def test_moka_pod_never_receives_native_keys_and_tunnel_only_its_own(self):
         docs = self.index(render(*self.service_flags))

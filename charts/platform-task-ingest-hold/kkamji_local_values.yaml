@@ -1,0 +1,2 @@
+# Release by a reviewed removal of this Application only after the separate API rollout gate.
+mode: deny

@@ -266,6 +266,10 @@ class PrivateActivationTests(unittest.TestCase):
             args[2] = root + "-root"
             args[-1] = str(chart / (root + "_local_values.yaml"))
             other = documents(subprocess.run(args, capture_output=True, text=True, timeout=90))
+            if root == "personal":
+                # Pin the independent maintenance child without changing either existing manifest oracle.
+                hold = other.pop(("Application", "argocd", "platform-task-ingest-hold"))
+                self.assertEqual(digest([hold]), "55521b82a2390869575bcc1a93ff9bfeb09c98b0f17ac50f0943057de9891fb7")
             self.assertEqual(len(other), count)
             self.assertEqual(digest(list(other.values())), expected)
 

@@ -31,7 +31,7 @@ from test_moka_oauth_recall_ext import install_stubs
 
 ROOT = Path(__file__).resolve().parents[1]
 CHART = ROOT / "charts/hindsight"
-RECALL_KEY = "r" * 48
+RECALL_KEY = "moka-v2-" + "r" * 48
 RETAIN_KEY = "w" * 48
 BEARER_TOKEN = "b" * 48
 GROK_CALLBACK = "https://grok.com/connectors-oauth-exchange-code/"
@@ -170,20 +170,20 @@ class RetainExtensionTests(unittest.TestCase):
         res = self.client.post(self.url, json=payload, headers=self.ok)
         self.assertEqual(res.status_code, 202)
         self.assertEqual(res.headers["cache-control"], "no-store")
-        digest = hashlib.sha256(b"grok_bot\x00grok-thread-42\x00msg_99").hexdigest()
+        digest = hashlib.sha256(b"personal\x00grok_bot\x00grok-thread-42\x00msg_99").hexdigest()
         doc_id = f"grok_bot-summary-{digest}"
         op_id = str(uuid.uuid5(uuid.NAMESPACE_URL, doc_id))
         self.assertEqual(
             res.json(),
             {
-                "bank": "personal_shared",
+                "bank": "personal",
                 "status": "accepted_not_extracted",
                 "operation_id": op_id,
                 "document_id": doc_id,
             },
         )
         (call,) = self.memory.retain_calls
-        self.assertEqual(call["bank_id"], "personal_shared")
+        self.assertEqual(call["bank_id"], "personal")
         self.assertEqual(call["operation_id"], op_id)
         self.assertEqual(len(call["contents"]), 1)
         item = call["contents"][0]
@@ -213,6 +213,9 @@ class ScannerTests(unittest.TestCase):
             "token" + ": " + "a" * 16,
             "-" * 5 + "BEGIN OPENSSH PRIVATE KEY" + "-" * 5,
             "CONTEXT COMPACTION summary",
+            "bunjang의 배포 일정",
+            "ｂｇｚｔ 배포 일정",
+            "DAC-1234™ ticket",
         ):
             with self.subTest(bad=bad):
                 self.assertFalse(passes_policy_regex(bad))
@@ -273,9 +276,10 @@ class BidirectionalAndGrokRuntimeTests(unittest.IsolatedAsyncioTestCase):
                 return httpx2.Response(
                     200,
                     json={
-                        "bank": "personal_shared",
+                        "bank": "personal",
                         "results": [
                             {
+                                "origin": "owner_summary",
                                 "text": "synced fact",
                                 "type": "world",
                                 "mentioned_at": "2026-11-28T00:00:00Z",
@@ -290,7 +294,7 @@ class BidirectionalAndGrokRuntimeTests(unittest.IsolatedAsyncioTestCase):
                 return httpx2.Response(
                     202,
                     json={
-                        "bank": "personal_shared",
+                        "bank": "personal",
                         "status": "accepted_not_extracted",
                         "operation_id": "op-1234",
                         "document_id": doc_id,
@@ -502,7 +506,7 @@ class BidirectionalAndGrokRuntimeTests(unittest.IsolatedAsyncioTestCase):
                     "params": {
                         "name": "retain_summary",
                         "arguments": {
-                            "summary": "Owner wants Grok Bot to share personal_shared context.",
+                            "summary": "Owner wants Grok Bot to share personal context.",
                             "conversation_id": "grok_c1",
                             "message_id": "grok_m1",
                         },
@@ -611,39 +615,12 @@ def render_chart(*extra_args):
 class BidirectionalAndGrokChartTests(unittest.TestCase):
     IMG = "ghcr.io/kkamji98/hindsight-dot@sha256:" + "a" * 64
 
-    def test_moka_retain_enabled_wires_separate_key_without_native_keys(self):
-        docs = render_chart(
-            "-f",
-            str(CHART / "moka_private_values.yaml"),
-            "--set",
-            "mokaRecallOAuth.service.retainEnabled=true",
-        )
-        by_key = {(d["kind"], d["metadata"]["name"]): d for d in docs}
-        api_env = {
-            e["name"]: e
-            for e in by_key["StatefulSet", "hindsight-api"]["spec"]["template"]["spec"][
-                "containers"
-            ][0]["env"]
-        }
-        self.assertEqual(
-            api_env["HINDSIGHT_API_HTTP_MOKA_RETAIN_KEY"]["valueFrom"]["secretKeyRef"],
-            {"name": "hindsight-moka-recall-oauth-api-key", "key": "retain_api_key"},
-        )
-        moka_env = {
-            e["name"]: e.get("value")
-            for e in by_key["Deployment", "hindsight-moka-recall-oauth"]["spec"][
-                "template"
-            ]["spec"]["containers"][0]["env"]
-        }
-        self.assertEqual(moka_env["MOKA_RETAIN_ENABLED"], "true")
-        es_keys = {
-            item["secretKey"]
-            for item in by_key["ExternalSecret", "hindsight-moka-recall-oauth"]["spec"][
-                "data"
-            ]
-        }
-        self.assertIn("retain_api_key", es_keys)
-        self.assertNotIn("api_key", es_keys)
+    def test_deployed_moka_rejects_retain_override(self):
+        with self.assertRaisesRegex(AssertionError, "Personal Moka is read-only"):
+            render_chart(
+                "-f", str(CHART / "moka_private_values.yaml"),
+                "--set", "mokaRecallOAuth.service.retainEnabled=true",
+            )
 
     def test_grok_memory_oauth_and_bearer_templates_and_guards(self):
         docs = render_chart(

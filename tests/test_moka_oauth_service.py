@@ -107,7 +107,7 @@ class ServiceRuntimeTest(unittest.IsolatedAsyncioTestCase):
             return httpx2.Response(
                 200,
                 json={
-                    "bank": "personal_shared",
+                    "bank": "personal",
                     "results": [
                         {
                             "text": "fixture memory",
@@ -115,7 +115,7 @@ class ServiceRuntimeTest(unittest.IsolatedAsyncioTestCase):
                             "mentioned_at": "2026-11-01T00:00:00Z",
                             "occurred_start": None,
                             "occurred_end": None,
-                            "document_id": "not-forwarded",
+                            "origin": "owner_summary",
                         }
                     ],
                 },
@@ -399,7 +399,7 @@ class ServiceRuntimeTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(
                     result["structuredContent"],
                     {
-                        "bank": "personal_shared",
+                        "bank": "personal",
                         "results": [
                             {
                                 "text": "fixture memory",
@@ -427,14 +427,82 @@ class ServiceRuntimeTest(unittest.IsolatedAsyncioTestCase):
                         self.assertTrue((await call(args)).get("isError"))
                 self.assertEqual(len(self.hindsight_calls), 1)
 
+                for kind, text in (("otp", "OTP: " + "0" * 6), ("phone", "010-0000-" + "0" * 4)):
+                    with self.subTest(private_query=kind):
+                        before = len(self.hindsight_calls)
+                        denied = await call({"query": text})
+                        self.assertEqual(len(self.hindsight_calls), before)
+                        self.assertTrue(denied.get("isError"))
+                        self.assertNotIn(text, json.dumps(denied))
+
+                self.hindsight_reply = httpx2.Response(200, json={
+                    "bank": "personal", "results": [
+                        {"origin": "owner_summary", "text": "wrong", "bank_id": "company"},
+                        {"origin": "owner_summary", "text": "OTP = " + "0" * 6},
+                        {"origin": "owner_summary", "text": "010" + "0" * 8},
+                        {"origin": "owner_summary", "text": "safe", "bank_id": "personal"},
+                        {"origin": "owner_summary", "text": "compatible"},
+                    ],
+                })
+                filtered = await call({"query": "fixture"})
+                self.assertEqual(filtered["structuredContent"]["results"],
+                                 [{"text": "safe"}, {"text": "compatible"}])
+
                 for reply in (
                     httpx2.Response(401, json={"error": "unauthorized"}),
+                    httpx2.Response(200, json={"bank": "personal", "bank_id": "company", "results": []}),
                     httpx2.Response(200, json={"bank": "other", "results": []}),
                 ):
                     self.hindsight_reply = reply
                     failed = await call({"query": "x"})
                     self.assertTrue(failed.get("isError"))
                     self.assertNotIn(RECALL_KEY, json.dumps(failed))
+
+    async def test_direct_relay_checks_each_public_value(self):
+        from moka_oauth_canary import HindsightRecall
+
+        row = {"origin": "owner_summary", "text": "safe", "type": "world",
+               "mentioned_at": "2024-02-29T00:00:00Z", "occurred_start": None,
+               "occurred_end": "2024-02-29T10:00:00.001+10:00"}
+        bad = [dict(row, **{key: val}) for key in ("type", "mentioned_at", "occurred_start", "occurred_end")
+               for val in ({"private": "SYNTHETIC-MARKER"}, ["SYNTHETIC-MARKER"], 1, False, "invalid")]
+        bad += [dict(row, type=None), dict(row, occurred_end="2026-02-29T10:00:00Z")]
+        self.hindsight_reply = httpx2.Response(200, json={"bank": "personal", "results": bad + [row]})
+        out = await HindsightRecall(RECALL_KEY, client=self.hindsight)("synthetic policy")
+        self.assertNotIn("SYNTHETIC-MARKER", str(out))
+        self.assertEqual(out["results"], [{k: v for k, v in row.items() if k != "origin"}])
+
+    async def test_flattened_provenance_and_bank_cannot_be_smuggled(self):
+        import hashlib
+        from unittest.mock import patch
+        import moka_oauth_scanner as scanner
+        from moka_oauth_canary import HindsightRecall, ToolError
+
+        raw = {"origin": "wiki_git", "text": "fixture", "event_id": "a" * 64,
+               "document_id": "wiki-" + "a" * 64, "goal_id": "d" * 64,
+               "source_commit": "b" * 40, "source_blob": "c" * 40, "revision": "2",
+               "locator": "wiki/SCHEMA.md#L180-L182",
+               "content_sha256": hashlib.sha256(b"fixture").hexdigest()}
+        valid = {"text": "safe", "origin": "owner_summary"}
+        wrong = [dict(raw, **{k: v}) for k, v in (
+            ("bank_id", None), ("metadata", {"bank_id": "company"}),
+            ("source_blob", "e" * 40), ("text", "fixture!"), ("revision", "1"),
+            ("content_sha256", "a" * 64), ("goal_id", "c" * 64), ("origin", "owner_summary"))]
+        wrong.extend({k: v for k, v in raw.items() if k != missing} for missing in raw)
+        wrong.extend([dict(valid, metadata={"bank_id": None}), dict(valid, event_id="a" * 64),
+                      {"text": "missing classification"}, dict(valid, document_id="wiki-other")])
+        recall = HindsightRecall(RECALL_KEY, client=self.hindsight)
+        self.hindsight_reply = httpx2.Response(200, json={"bank": "personal", "results": wrong + [raw, valid]})
+        pins = {"76db41d0af569b9be6f9159f92aed70e1b3ff4db17f2a82660c77af9e67a5bf0"}
+        with patch.object(scanner, "WIKI_PINS", pins, create=True):
+            rows = (await recall("fixture"))["results"]
+            self.assertEqual([r["text"] for r in rows], ["fixture", "safe"])
+            self.assertEqual(rows[0]["content_sha256"], raw["content_sha256"])
+        for value in (None, "company", False):
+            self.hindsight_reply = httpx2.Response(200, json={"bank": "personal", "results": [valid],
+                                                            "metadata": {"bank_id": value}})
+            with self.assertRaises(ToolError):
+                await recall("fixture")
 
     async def test_service_mode_never_takes_a_deadline(self):
         with self.assertRaises(ValueError):

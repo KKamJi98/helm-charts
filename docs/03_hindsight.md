@@ -1,6 +1,6 @@
 ---
 title: Private Hindsight deployment and operations
-updated: 2026-12-24T21:43:30+09:00
+updated: 2027-01-01T17:05:00+09:00
 type: runbook
 status: current
 ---
@@ -8,6 +8,24 @@ status: current
 # 개인용 Hindsight
 
 ## 상태와 범위
+
+### 외부 클라이언트 축소 (2026-12-31)
+
+배포용 값에서 Grok Bot 연결을 종료하고 모카 공개 경로, tunnel과 API 확장 키도 닫습니다. 모카 조회는 전용 키와 분리 bank를 준비한 뒤 별도 변경으로 다시 엽니다. 아래 양방향 구성은 이전 이력입니다. 먼저 외부 경로와 터널을 차단하고 차단이 유지되는 상태에서만 단계를 진행합니다. 쓰기 중지만으로는 기존 혼합 대상 조회가 차단되지 않습니다. 각 단계에서 Grok Deployment, Pod, Service, 공개 경로와 API 수신 허용 규칙이 사라졌는지 확인합니다. 기존 보관 자료와 원격 인증 정보는 삭제하지 않습니다. OAuth grants PVC는 `keepGrants`로 계속 렌더해 Argo CD가 Synced를 유지합니다. 닫힌 상태에서 `/moka-recall` 경로는 404이고, `/grok-memory`는 전용 route가 없어 UI 로그인 정책으로 갑니다. 이전에 공유한 인증 정보가 계속 유효하면 새 데이터 접근을 열지 않습니다. 장애 시에도 폐기한 연결을 다시 켜지 않고 모카 경로를 닫은 상태에서 복구합니다.
+
+두 번째 단계에서는 모카의 조회 대상을 `personal`로 고정합니다. 새 전용 `personal_recall_api_key`는 이전 키를 재사용하지 않고 독립적으로 발급합니다. `moka-v2-` 식별자 뒤에 최소 32자의 난수를 사용합니다. 배포 전 외부 비밀 저장소 준비와 동기화, 이전 소비자 종료를 확인해야 합니다. 값이 없거나 이전 세대이면 API 확장이 시작을 거부합니다. OAuth 중계기는 세대를 검사하지 않으며, 이전 키로 보낸 요청은 API가 401로 거부합니다. 새 키는 네이티브 API 권한을 부여하지 않습니다.
+
+조회 후보는 개인 요약과 승인된 Wiki 항목만 반환합니다. 응답이나 항목의 bank가 내부 메타데이터와 다르거나 명시적으로 null이면 거부합니다. API와 OAuth 중계기는 Wiki 이벤트, 목표, 문서, 리비전, 커밋, blob, 위치와 실제 UTF-8 본문의 SHA-256을 하나의 승인 값으로 대조합니다. 추출 과정에서 문장이 달라진 항목도 제외합니다.
+
+API는 결과를 단순화하기 전에 최상위와 메타데이터의 출처, 범위, 작업 경로와 문서 식별자를 대조합니다. Wiki 표시가 남은 항목은 일반 요약으로 바꾸지 않습니다. API와 OAuth 중계기는 중첩 값, 지원하지 않는 종류, 유효하지 않은 시각을 포함한 항목만 제외합니다. 시간은 null 또는 시간대가 있는 ISO 형식이며 종류는 `world`, `experience`, `observation`만 허용합니다.
+
+승인 값은 검토된 Wiki 정본에서 `wiki_fact_projection.recall_pins`로 계산합니다. 정본을 바꾸면 Mac과 두 조회 경로를 함께 재검토합니다. 실행 중 Git을 조회하거나 응답에서 승인 값을 갱신하지 않습니다. 중계기는 출처 구분이 없는 이전 형식을 거부합니다. 실행 중에는 bank 이름과 항목 형식만 비교합니다. 두 구성 요소의 버전과 정책 체크섬은 운영자가 확인하며, 일치하기 전에는 외부 경로를 열지 않습니다. 복구 중에도 혼합 대상으로 돌아가지 않습니다. 아래 기록은 전환 이전 상태입니다.
+
+이 변경을 통째로 revert하지 않습니다. revert하면 Grok 공개 경로와 저장 키까지 다시 열립니다. 모카를 다시 열기 전에는 `personal` bank를 만들고, `personal_recall_api_key`와 tunnel 키를 새로 발급하고, 기존 grants를 폐기합니다. 모카 플래그만 켜면 전용 키가 없어 ExternalSecret이 준비되지 않고, 이전 tunnel 키와 grants가 남아 있으므로 안 됩니다.
+
+API 확장이 시작을 거부하면 API 전체가 시작하지 못해 소유자 UI, Claude Code, Codex와 Hermes도 중단됩니다. 재개방 전에 키의 접두사와 길이를 값 출력 없이 확인합니다. 실패하면 모카 플래그를 모두 끄는 변경으로 복구합니다. 외부 경로를 열기 전에 합성 시험에서 개인 요약과 Wiki 항목이 각각 실제로 반환되는지도 확인합니다. Wiki 본문은 추출 뒤에도 바이트 단위로 같아야 하며, 개인 요약에 `moka-visible` 표시를 붙여 저장하는 경로는 아직 없습니다.
+
+ExternalSecret이 사라져도 Kubernetes Secret `hindsight-grok-memory`, `hindsight-moka-recall-oauth`, `hindsight-moka-recall-oauth-api-key`, `hindsight-moka-recall-oauth-tunnel`은 남습니다. 닫힌 상태에서는 이 값을 쓰는 워크로드가 없습니다. 삭제와 원격 키 폐기는 별도 승인 작업입니다.
 
 ### 1.3.2 직렬화 라이브러리 교체
 
@@ -27,11 +45,13 @@ Trivy 0.77.0과 2026-12-24 07:22 UTC DB로 기존 운영 이미지와 로컬 후
 
 ### 모카(ChatGPT) 읽기 전용 recall 연동
 
+> 2026-12-31부터 배포용 값에서 닫혀 있습니다. 아래는 닫기 전 구성과 검증 기록입니다. 현재 상태와 재개방 조건은 [외부 클라이언트 축소](#외부-클라이언트-축소-2026-12-31)를 따릅니다.
+
 모카는 별도 Hindsight 인스턴스 없이 기존 `personal_shared`의 recall만 사용합니다. MCP 데이터 경로는 OpenAI Secure MCP Tunnel로 사설을 유지하고, 브라우저가 접근할 OAuth endpoint만 기존 `hindsight.kkamji.net`에서 제공합니다. 기존 `/v1`, `/mcp`, UI OAuth, 비공개 Keycloak과 다른 클라이언트(Claude Code, Codex, Hermes)의 키는 변경하지 않습니다.
 
 | 구성 | 내용 |
 |---|---|
-| 값 파일 | `moka_private_values.yaml`은 기존 Application에만 붙는 파일이며 현재 `service` 모드를 선택합니다. 파일 이름은 Application 참조를 유지하려고 바꾸지 않았습니다. |
+| 값 파일 | `moka_private_values.yaml`은 기존 Application에만 붙는 파일이며 현재 모카와 Grok을 모두 닫습니다. 파일 이름은 Application 참조를 유지하려고 바꾸지 않았습니다. |
 | Hindsight 측 권한 | Hindsight 1.1.0 내장 인증(`ApiKeyTenantExtension`)은 schema 전체 키 하나만 지원합니다. bank 범위 읽기 전용 키가 없어서, HTTP 확장 [hindsight_moka_recall_ext.py](../charts/hindsight/files/hindsight_moka_recall_ext.py)가 `POST /ext/moka-recall/recall` 하나만 추가합니다. 이 endpoint는 전용 키만 받고, bank `personal_shared`와 recall 동작을 코드에 고정하며, 본문은 `query`(1000자 이하) 하나만 허용합니다. tenant 확장과 네이티브 키 검사는 그대로이므로 전용 키는 `/v1`, `/mcp`에서 401입니다. 네이티브 키는 모카 Pod에 전달하지 않습니다. |
 | 공개 route | RFC 8414/9728 discovery 2개와 `/moka-recall` 아래 authorize, token, register, consent, Google callback 5개만 Exact로 공개합니다. `/moka-recall/mcp`와 그 밖의 `/moka-recall` 경로는 404 filter입니다. `/ext`는 API route가 아니라 Google 인증 UI catch-all로 갑니다. |
 | OAuth 런타임 | FastMCP 4.2.0 GoogleProvider. 소유자 `sub`, audience, verified email을 토큰 교환과 매 토큰 사용 때 확인합니다. DCR client와 소유자 확인 뒤 생기는 grant(upstream token, JTI, refresh)만 PVC `hindsight-moka-recall-oauth-grants`(64Mi, `k8s-w2`)에 Fernet 암호화로 저장하고, JWT 서명 키를 고정해 재시작 뒤에도 유지합니다. 무인증 transaction, CSRF, code는 collection당 128개 상한의 메모리에만 둡니다. 등록 때마다 만료 항목을 정리하고, 저장 client가 128개에 도달하면, 소유자 확인을 통과한 적 없고 1시간보다 오래된 client만 오래된 순서로 필요한 만큼 지웁니다. 지울 대상이 없으면 등록을 거절합니다. 소유자 client는 최근 8개까지 암호화 목록으로 보호합니다. 등록 제한(15분당 12회)과 정리는 하나의 lock 안에서 수행합니다. Google `access_type=offline`으로 받은 refresh token으로 FastMCP가 upstream 토큰을 갱신합니다. |
@@ -57,9 +77,9 @@ Trivy 0.77.0과 2026-12-24 07:22 UTC DB로 기존 운영 이미지와 로컬 후
     - ChatGPT callback ID URI 거절로 DCR이 400이었습니다. [PR110](https://github.com/KKamJi98/helm-charts/pull/110)으로 고쳤습니다.
   - 남은 범위: 다른 Google 계정의 거절은 테스트로만 검증했고, live로는 시험하지 않았습니다. refresh token에 의한 1시간 이후 유지도 아직 관찰하지 않았습니다.
 
-롤백: `moka_private_values.yaml`에서 `service.enabled`와 `publicEnabled`를 `false`로 되돌리면 비공개 metadata 모드로 돌아가고 API 확장 env/ConfigMap이 빠집니다(API Pod 1회 재시작). grant PVC와 SSM 값은 보존되므로 다시 켜면 기존 연결을 재사용합니다. 이전 합성 canary(10분 attended window, 메모리 전용, `connection_check`)는 `service.enabled=false`에서 그대로 동작합니다. 전용 이미지의 빌드 입력은 `images/hindsight-moka-oauth/`이며 배포는 검증한 OCI digest로 고정합니다.
+닫기: `moka_private_values.yaml`에서 `canaryEnabled`, `publicEnabled`, `service.enabled`, `service.retainEnabled`를 모두 `false`로 두고 `service.keepGrants`는 `true`로 둡니다. 모카 워크로드, 공개 경로, tunnel과 API 확장이 빠집니다(API Pod 1회 재시작). grant PVC와 SSM 값은 보존되지만 재개방에 재사용하지 않습니다. 이전 합성 canary(10분 attended window, 메모리 전용, `connection_check`)는 `service.enabled=false`에서 그대로 동작합니다. 전용 이미지의 빌드 입력은 `images/hindsight-moka-oauth/`이며 배포는 검증한 OCI digest로 고정합니다.
 
-### 양방향 `retain_summary` 및 Grok Bot (`grokMemory`) 확장 (2026-11-29)
+### 과거 구성: 양방향 `retain_summary` 및 Grok Bot (`grokMemory`) 확장 (2026-11-29)
 
 GPT Dots(모카)와 Grok Bot이 `personal_shared`를 읽기(`recall`)와 쓰기(`retain_summary`) 양방향으로 공유할 수 있도록 확장을 추가하고, `moka_private_values.yaml`에서 활성화했습니다. 차트 기본값(`mokaRecallOAuth.service.retainEnabled: false`, `grokMemory.enabled: false`)은 계속 비활성으로 유지됩니다.
 
@@ -67,7 +87,7 @@ GPT Dots(모카)와 Grok Bot이 `personal_shared`를 읽기(`recall`)와 쓰기(
 - **프록시 스캐너 (`moka_oauth_scanner.py`):** `retain_summary` 호출은 백엔드 전송 전 프록시에서 회사 표식/시크릿 정규식 + Gitleaks(`v8.30.1`, fail-closed) 검사를 모두 통과해야 합니다. `images/hindsight-moka-oauth/Dockerfile`에 `gitleaks:v8.30.1` 바이너리를 포함해 `linux/amd64` 빌드/오프라인 non-root read-only 검증 후 `ghcr.io/kkamji98/hindsight-dot@sha256:ce124212e5fa0b81ee80c37aa6b582f6630452e21833bf6d884d9d60c764505d`로 푸시했습니다.
 - **격리된 Grok Bot MCP (`hindsight-grok-memory`):** 기존 모카의 `/moka-recall/mcp` 404 보장을 유지하기 위해 별도 Deployment/Service/HTTPRoute(`/grok-memory`)/BackendTrafficPolicy(`64Ki`, `60/min`)/CiliumNetworkPolicy(`hindsight-api:8888`만 egress 허용, `bearer` 모드에서는 외부 egress 없음)로 분리했습니다. `grok.com`의 `Connect Apps -> Add a custom connector` UI가 `서버 URL` + 커스텀 `Authorization: Bearer` 헤더 방식을 사용함을 실확인해 `moka_private_values.yaml`에서는 `grokMemory.authMode: bearer`로 활성화했습니다(`oauth` 모드도 차트에서 지원).
 - **SSM 연동:** `/kkamji/automation/hindsight/recall-tunnel/runtime`에 `retain_api_key`를 추가하고, `/kkamji/automation/hindsight/grok-memory/runtime`에 전용 `mcp_bearer_token`을 생성해 ExternalSecret로 공급합니다.
-- **롤백:** `moka_private_values.yaml`에서 `mokaRecallOAuth.service.retainEnabled: false` 및 `grokMemory.enabled: false`로 되돌리면 즉시 읽기 전용 모카 상태로 복귀하며 기존 PVC와 `personal_shared` 데이터는 보존됩니다.
+- **당시 롤백(이력):** `mokaRecallOAuth.service.retainEnabled: false`와 `grokMemory.enabled: false`로 읽기 전용 모카로 돌아가는 방식이었습니다. 지금은 모카도 닫혀 있으므로 쓰지 않습니다.
 
 2026-10-27에 승인된 `kkamji-lab` 배포, 도메인, 전용 UI/API/MCP 인증과 합성 인수를 완료했습니다. 구독 retain/recall, OAuth 갱신의 PVC 저장, seed 삭제 후 Pod 재생성과 추가 구독 호출을 실제 확인했습니다. 실제 대화 자동 수집, 프로젝트 hook, 전역 Hermes/Claude Code 통합은 켜지 않았습니다. 아래 잔여 High 취약점과 관리자/키 신뢰 경계는 기능 인수 성공과 별개로 유지됩니다.
 
